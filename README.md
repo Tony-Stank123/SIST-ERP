@@ -156,7 +156,7 @@ POST /api/login
 Content-Type: application/json
 
 {
-  "regNumber": "145111241",
+  "regNumber": "145001244",
   "password": "YourPassword"
 }
 ```
@@ -166,14 +166,14 @@ Content-Type: application/json
   "success": true,
   "token": "eyJhbGciOiJIUzI1NiIs...",
   "student": {
-    "name": "GOWTHAM S",
-    "regNo": "145111241",
+    "name": "GOTHAM",
+    "regNo": "145001244",
     "department": "COMPUTER SCIENCE AND ENGINEERING",
     "semester": "3",
-    "section": "E1"
+    "section": "GG EZ"
   },
   "data": {
-    "studentDetails": { "name": "GOWTHAM S", "rollNumber": "...", "dob": "...", "fatherName": "..." },
+    "studentDetails": { "name": "GOTHAM", "rollNumber": "...", "dob": "...", "fatherName": "..." },
     "attendanceSummary": { "overallPercentage": 88.46, "totalDays": 26, "totalPresent": 23, "totalAbsent": 3, "dailyLogs": [...] },
     "caeResults": { "cae1": [...], "cae2": [...], "arrearDetails": { "totalArrears": 0 } },
     "timetable": { "days": ["Monday", ...], "headers": [...], "schedule": { ... } }
@@ -198,7 +198,7 @@ Content-Type: application/json
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/Gowtham-kun/SIST-ERP.git
+git clone https://github.com/Tony-stank123/SIST-ERP.git
 cd SIST-ERP
 git checkout v4
 ```
