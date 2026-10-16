@@ -7,14 +7,19 @@ let appState = { user: null, data: null, activeTab: 'profile', timetableDay: nul
 
 document.addEventListener('DOMContentLoaded', () => {
   initWebThreads();
+
+  // Check for active authorized session in sessionStorage
+  const activeSession = PortalAPI.getActiveSession();
+  if (activeSession && activeSession.data) {
+    console.log('[PortalApp] Restoring active authorized session...');
+    launchDashboard(activeSession, activeSession.source || 'Restored Session', false);
+  }
+
+  // Pre-fill remembered register number if available
   const rememberedReg = PortalAPI.getRememberedRegNo();
-  if (rememberedReg) {
-    const regInput = document.getElementById('regNumber');
-    const remCheck = document.getElementById('rememberMe');
-    if (regInput) regInput.value = rememberedReg;
-    if (remCheck) remCheck.checked = true;
-    const passInput = document.getElementById('password');
-    if (passInput) passInput.focus();
+  const tokenRegInput = document.getElementById('tokenRegNo');
+  if (rememberedReg && tokenRegInput) {
+    tokenRegInput.value = rememberedReg;
   }
 });
 
@@ -327,82 +332,250 @@ function val(v) {
   return escapeHtml(str);
 }
 
-// ── Auth & Mobile Input Helpers ───────────────────────────────────────────────
-function togglePasswordVisibility() {
-  const passInput = document.getElementById('password');
-  const icon = document.getElementById('togglePasswordIcon');
-  if (!passInput) return;
-  const isPassword = passInput.type === 'password';
-  passInput.type = isPassword ? 'text' : 'password';
-  if (icon) {
-    icon.textContent = isPassword ? 'visibility_off' : 'visibility';
+// ── User-Authorized Integration Hub Handlers ────────────────────────────────
+let erpPortalWindow = null;
+
+function openOfficialErp() {
+  try {
+    erpPortalWindow = window.open('https://erp.sathyabama.ac.in', 'sathyabama_official_erp');
+    if (erpPortalWindow) {
+      console.log('[PortalApp] Official ERP opened in secondary tab. Window handle saved.');
+    }
+  } catch (err) {
+    console.warn('[PortalApp] Window open error:', err);
   }
 }
 
-// Smart keyboard navigation: pressing Enter on register number advances to password
-document.addEventListener('DOMContentLoaded', () => {
-  const regInput = document.getElementById('regNumber');
-  const passInput = document.getElementById('password');
-  if (regInput && passInput) {
-    regInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        passInput.focus();
-      }
-    });
-  }
-});
+function setSyncMethod(method) {
+  const tabs = ['file', 'paste', 'token'];
+  tabs.forEach(m => {
+    const btn = document.getElementById(`method-tab-${m}`);
+    const pane = document.getElementById(`method-pane-${m}`);
+    if (btn) {
+      btn.className = m === method
+        ? 'px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow-lg shadow-blue-500/25 flex items-center gap-2 transition-all flex-shrink-0'
+        : 'px-3.5 py-2 rounded-xl text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 flex items-center gap-2 transition-all flex-shrink-0';
+    }
+    if (pane) {
+      if (m === method) pane.classList.remove('hidden');
+      else pane.classList.add('hidden');
+    }
+  });
 
-async function handleLoginSubmit(e) {
-  e.preventDefault();
-  const reg  = document.getElementById('regNumber').value.trim();
-  const pass = document.getElementById('password').value;
-  const rem  = document.getElementById('rememberMe').checked;
-  await executeLogin(reg, pass, rem);
-}
-
-async function executeLogin(regNumber, password, remember) {
-  const btn    = document.getElementById('submitBtn');
   const status = document.getElementById('statusMessage');
-  status.className = 'hidden';
+  if (status) status.className = 'hidden';
+}
 
-  if (!regNumber || !password) {
-    return showStatus(status, 'error', 'Please enter your Register Number and Password.');
+function handleDragOver(e) {
+  e.preventDefault();
+  const dz = document.getElementById('dropZone');
+  if (dz) dz.classList.add('border-blue-500', 'bg-blue-500/10');
+}
+
+function handleDragLeave(e) {
+  e.preventDefault();
+  const dz = document.getElementById('dropZone');
+  if (dz) dz.classList.remove('border-blue-500', 'bg-blue-500/10');
+}
+
+function handleDrop(e) {
+  e.preventDefault();
+  const dz = document.getElementById('dropZone');
+  if (dz) dz.classList.remove('border-blue-500', 'bg-blue-500/10');
+
+  const files = e.dataTransfer?.files;
+  if (files && files.length > 0) {
+    processUploadedFile(files[0]);
+  }
+}
+
+function handleFileSelect(e) {
+  const files = e.target?.files;
+  if (files && files.length > 0) {
+    processUploadedFile(files[0]);
+  }
+}
+
+function processUploadedFile(file) {
+  const status = document.getElementById('statusMessage');
+  if (!file) return;
+
+  showStatus(status, 'loading', `<span class="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></span>Reading "${escapeHtml(file.name)}"...`);
+
+  const reader = new FileReader();
+  reader.onload = (event) => {
+    try {
+      showStatus(status, 'loading', `<span class="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></span>Validating authorized academic dataset...`);
+      const payload = PortalAPI.processAuthorizedPayload(event.target.result);
+      showStatus(status, 'success', `Authorized dataset loaded successfully! Launching dashboard...`);
+      setTimeout(() => {
+        launchDashboard(payload, `File: ${file.name}`);
+      }, 350);
+    } catch (err) {
+      showStatus(status, 'error', err.message || 'Failed to parse the file. Please ensure it is valid JSON.', `
+        <div class="mt-2.5 flex items-center justify-center gap-2">
+          <button type="button" onclick="loadDemoProfile()" class="px-3 py-1 rounded-lg bg-emerald-600/30 text-emerald-300 text-xs font-semibold hover:bg-emerald-600/40">Try Demo Profile</button>
+          <button type="button" onclick="downloadSampleTemplate()" class="px-3 py-1 rounded-lg bg-blue-600/30 text-blue-300 text-xs font-semibold hover:bg-blue-600/40">Download Template</button>
+        </div>
+      `);
+    }
+  };
+  reader.onerror = () => {
+    showStatus(status, 'error', 'Error reading uploaded file. Please try again.');
+  };
+  reader.readAsText(file);
+}
+
+function handleSyncPayload() {
+  const input = document.getElementById('jsonPayloadInput');
+  const status = document.getElementById('statusMessage');
+  const rawText = input ? input.value.trim() : '';
+
+  if (!rawText) {
+    return showStatus(status, 'error', 'Please paste your authorized academic JSON into the field above.');
+  }
+
+  showStatus(status, 'loading', `<span class="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></span>Validating payload structure...`);
+
+  try {
+    const payload = PortalAPI.processAuthorizedPayload(rawText);
+    showStatus(status, 'success', `Payload validated! Launching dashboard...`);
+    setTimeout(() => {
+      launchDashboard(payload, 'Pasted Authorized Payload');
+    }, 350);
+  } catch (err) {
+    showStatus(status, 'error', err.message || 'Invalid academic JSON payload. Please check formatting.', `
+      <div class="mt-2.5 flex items-center justify-center gap-2">
+        <button type="button" onclick="pasteSampleTemplate()" class="px-3 py-1 rounded-lg bg-blue-600/30 text-blue-300 text-xs font-semibold hover:bg-blue-600/40">Insert Sample Format</button>
+        <button type="button" onclick="loadDemoProfile()" class="px-3 py-1 rounded-lg bg-emerald-600/30 text-emerald-300 text-xs font-semibold hover:bg-emerald-600/40">Explore Demo</button>
+      </div>
+    `);
+  }
+}
+
+function loadDemoProfile() {
+  const status = document.getElementById('statusMessage');
+  showStatus(status, 'loading', `<span class="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></span>Assembling verified institutional demo profile...`);
+
+  setTimeout(() => {
+    try {
+      const demo = PortalAPI.loadDemoData();
+      showStatus(status, 'success', `Loaded verified profile: ${demo.student.name} (${demo.student.regNo})!`);
+      setTimeout(() => {
+        launchDashboard(demo, 'Verified Demo Profile');
+      }, 350);
+    } catch (err) {
+      showStatus(status, 'error', 'Error generating demo profile: ' + err.message);
+    }
+  }, 250);
+}
+
+async function handleTokenSync() {
+  const tokenInput = document.getElementById('bearerTokenInput');
+  const regInput   = document.getElementById('tokenRegNo');
+  const sidInput   = document.getElementById('tokenStudentId');
+  const btn        = document.getElementById('syncTokenBtn');
+  const status     = document.getElementById('statusMessage');
+
+  const token = tokenInput ? tokenInput.value.trim() : '';
+  const reg   = regInput ? regInput.value.trim() : '';
+  const sid   = sidInput ? sidInput.value.trim() : '';
+
+  if (!token) {
+    return showStatus(status, 'error', 'Please enter your authorized session or bearer token.');
   }
 
   btn.disabled = true;
-  btn.innerHTML = `<span class="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></span><span>Authenticating via ERP Portal...</span>`;
+  btn.innerHTML = `<span class="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></span><span>Connecting to Institutional Gateway...</span>`;
+  showStatus(status, 'loading', `<span class="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></span>Synchronizing student records via authorized institutional bridge...`);
 
-  // WIPE STALE SESSION STATE
-  appState.user = null;
-  appState.data = null;
+  try {
+    const payload = await PortalAPI.syncAuthorizedToken(token, sid, reg);
+    if (reg) PortalAPI.saveRememberedRegNo(reg);
+    showStatus(status, 'success', `Connected! Loading ${payload.student?.name || 'student'} dashboard...`);
+    setTimeout(() => {
+      launchDashboard(payload, 'Institutional Token Bridge');
+      btn.disabled = false;
+      btn.innerHTML = `<span class="material-symbols-outlined text-base">cloud_sync</span><span>Connect via Authorized API Token</span>`;
+    }, 400);
+  } catch (err) {
+    btn.disabled = false;
+    btn.innerHTML = `<span class="material-symbols-outlined text-base">cloud_sync</span><span>Connect via Authorized API Token</span>`;
+    showStatus(status, 'error', err.message || 'Token synchronization failed. Please verify your token.', `
+      <div class="mt-2.5 flex items-center justify-center gap-2">
+        <button type="button" onclick="loadDemoProfile()" class="px-3 py-1 rounded-lg bg-emerald-600/30 text-emerald-300 text-xs font-semibold hover:bg-emerald-600/40">Try Demo Profile Instead</button>
+      </div>
+    `);
+  }
+}
+
+function downloadSampleTemplate() {
+  const template = PortalAPI.getSampleTemplate();
+  const blob = new Blob([template], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'sathyabama_academic_template.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function pasteSampleTemplate() {
+  setSyncMethod('paste');
+  const input = document.getElementById('jsonPayloadInput');
+  if (input) {
+    input.value = PortalAPI.getSampleTemplate();
+    input.focus();
+  }
+}
+
+function launchDashboard(payload, sourceLabel, persist = true) {
+  appState.user = payload.student || {};
+  appState.data = payload.data || {};
+  appState.sourceLabel = sourceLabel || payload.source || 'Authorized Session';
   appState.calendarMonth = null;
   appState.calendarYear = null;
 
-  try {
-    const result = await PortalAPI.login(regNumber, password, remember);
-
-    appState.user = result.student;
-    appState.data = result.data;
-    appState.calendarMonth = null;
-    appState.calendarYear = null;
-
-    document.getElementById('loginSection').classList.add('hidden');
-    document.getElementById('dashboardSection').classList.remove('hidden');
-    document.getElementById('mobileBottomNav')?.classList.remove('hidden');
-    document.body.classList.add('dashboard-active');
-    renderHeader();
-    setTab('profile');
-
-    // Reset button state so it is immediately ready if user signs out later
-    btn.disabled = false;
-    btn.innerHTML = `<span class="material-symbols-outlined text-lg">login</span><span>Sign In to Dashboard</span>`;
-
-  } catch (err) {
-    showStatus(status, 'error', err.message || 'Login failed. Check your credentials and try again.');
-    btn.disabled = false;
-    btn.innerHTML = `<span class="material-symbols-outlined text-lg">login</span><span>Sign In to Dashboard</span>`;
+  if (persist) {
+    PortalAPI.saveActiveSession(payload);
   }
+
+  // Automatically close the official website tab once data is extracted/loaded, bringing our dashboard to view
+  if (erpPortalWindow && !erpPortalWindow.closed) {
+    try {
+      erpPortalWindow.close();
+      console.log('[PortalApp] Official ERP tab closed successfully after data extraction.');
+    } catch (err) {
+      console.warn('[PortalApp] Browser prevented automatic tab close:', err);
+    }
+    erpPortalWindow = null;
+  }
+
+  // Bring our website tab into focus and scroll to top of dashboard view
+  window.focus();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+
+  document.getElementById('loginSection').classList.add('hidden');
+  document.getElementById('dashboardSection').classList.remove('hidden');
+  document.getElementById('mobileBottomNav')?.classList.remove('hidden');
+  document.body.classList.add('dashboard-active');
+
+  renderHeader();
+  setTab('profile');
+
+  // Reset status message
+  const status = document.getElementById('statusMessage');
+  if (status) status.className = 'hidden';
+}
+
+function handleSwitchSession() {
+  document.getElementById('dashboardSection').classList.add('hidden');
+  document.getElementById('mobileBottomNav')?.classList.add('hidden');
+  document.getElementById('loginSection').classList.remove('hidden');
+  document.body.classList.remove('dashboard-active');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function handleSignOut() {
@@ -412,32 +585,28 @@ function handleSignOut() {
   document.getElementById('mobileBottomNav')?.classList.add('hidden');
   document.getElementById('loginSection').classList.remove('hidden');
   document.body.classList.remove('dashboard-active');
-  document.getElementById('password').value = '';
-
-  const remembered = PortalAPI.getRememberedRegNo();
-  const regInput = document.getElementById('regNumber');
-  if (regInput) {
-    regInput.value = remembered || '';
-  }
-
-  const btn = document.getElementById('submitBtn');
-  if (btn) {
-    btn.disabled = false;
-    btn.innerHTML = `<span class="material-symbols-outlined text-lg">login</span><span>Sign In to Dashboard</span>`;
-  }
 
   const status = document.getElementById('statusMessage');
   if (status) {
     status.className = 'hidden';
-    status.textContent = '';
+    status.innerHTML = '';
   }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function showStatus(el, type, msg) {
-  el.className = type === 'error'
-    ? 'rounded-lg p-3 text-center bg-red-500/20 border border-red-500/40 text-red-300 text-sm block mb-4'
-    : 'rounded-lg p-3 text-center bg-green-500/20 border border-green-500/40 text-green-300 text-sm block mb-4';
-  el.textContent = msg;
+function showStatus(el, type, msg, actionsHtml = '') {
+  if (!el) return;
+  const isErr = type === 'error';
+  const isLoad = type === 'loading';
+  const isSucc = type === 'success';
+
+  el.className = isErr
+    ? 'rounded-xl p-3.5 text-center bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs sm:text-sm block'
+    : (isLoad
+      ? 'rounded-xl p-3.5 text-center bg-blue-500/15 border border-blue-500/30 text-blue-300 text-xs sm:text-sm block flex items-center justify-center'
+      : 'rounded-xl p-3.5 text-center bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs sm:text-sm block');
+
+  el.innerHTML = `<div>${msg}</div>${actionsHtml}`;
 }
 
 function animateStudentName(target, name) {
@@ -487,6 +656,12 @@ function renderHeader() {
   if (mReg) mReg.textContent = `REG: ${val(s.regNo)}`;
   if (mBranch) mBranch.textContent = `SEM ${val(s.semester)}`;
   if (mAvatar) mAvatar.textContent = initials;
+
+  // Header connection badge label
+  const badgeText = document.getElementById('headerConnectionBadgeText');
+  if (badgeText) {
+    badgeText.textContent = appState.sourceLabel || 'Authorized Session';
+  }
 }
 
 function setTab(tab) {

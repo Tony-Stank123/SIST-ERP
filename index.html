@@ -48,7 +48,7 @@
     <div class="max-w-7xl mx-auto flex items-center justify-between">
       <!-- University Branding -->
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
+        <div class="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400 shadow-lg shadow-blue-500/10">
           <span class="material-symbols-outlined text-xl">school</span>
         </div>
         <div class="flex flex-col">
@@ -56,68 +56,282 @@
           <span class="text-[10px] text-gray-400 font-semibold uppercase tracking-wider mt-0.5">Institute of Science and Technology</span>
         </div>
       </div>
+
+      <!-- Quick External Portal Link -->
+      <div class="flex items-center gap-2">
+        <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-300 border border-blue-500/20">
+          <span class="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
+          <span>Authorized Integration Hub</span>
+        </span>
+        <button type="button" onclick="openOfficialErp()"
+                class="text-xs px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 active:bg-blue-600/40 text-blue-300 border border-blue-500/30 flex items-center gap-1.5 transition-all font-medium"
+                title="Open official university ERP in a new tab">
+          <span class="material-symbols-outlined text-sm">open_in_new</span>
+          <span class="hidden sm:inline">Official ERP Portal</span>
+          <span class="sm:hidden">Official ERP</span>
+        </button>
+      </div>
     </div>
   </header>
 
   <!-- Main Container -->
   <main class="relative z-10 flex-1 flex flex-col items-center justify-center w-full px-4 md:px-8 py-6 sm:py-8">
     
-    <!-- LOGIN SECTION -->
-    <section id="loginSection" class="w-full max-w-[460px] my-auto">
-      <div class="glass-card rounded-2xl p-4 sm:p-8 shadow-2xl relative overflow-hidden">
-        <div class="text-center mb-2.5 sm:mb-6">
-          <div class="login-avatar-badge inline-flex items-center justify-center p-2.5 sm:p-3 rounded-2xl bg-blue-600/15 border border-blue-500/30 text-blue-400 mb-2 sm:mb-3 shadow-lg shadow-blue-600/10">
-            <span class="material-symbols-outlined text-xl sm:text-2xl">account_circle</span>
+    <!-- AUTHORIZED INTEGRATION SECTION -->
+    <section id="loginSection" class="w-full max-w-4xl my-auto py-2 sm:py-4">
+      <div class="glass-card rounded-2xl p-4 sm:p-8 shadow-2xl relative overflow-hidden border border-white/10">
+        
+        <!-- Hub Header -->
+        <div class="text-center mb-6 sm:mb-8">
+          <div class="inline-flex items-center justify-center p-3 sm:p-3.5 rounded-2xl bg-blue-600/15 border border-blue-500/30 text-blue-400 mb-3 shadow-lg shadow-blue-600/15">
+            <span class="material-symbols-outlined text-2xl sm:text-3xl">verified_user</span>
           </div>
-          <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight mb-0.5 sm:mb-1">Student Portal Login</h1>
-          <p class="text-[11px] sm:text-xs text-gray-400">Enter your official credentials to access student details.</p>
+          <h1 class="text-xl sm:text-3xl font-bold text-white tracking-tight mb-2 font-headline">Official ERP Authorized Integration</h1>
+          <p class="text-xs sm:text-sm text-gray-300 max-w-2xl mx-auto leading-relaxed">
+            Connect your official university records with an authorized, privacy-first workflow. View your academic dossier, 80% attendance clearance, CAE exam results, and dynamic timetable.
+          </p>
         </div>
 
-        <div id="statusMessage" class="hidden"></div>
+        <!-- Privacy & Security Guarantee Banner -->
+        <div class="mb-6 p-4 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-200 text-xs sm:text-sm flex items-start gap-3">
+          <span class="material-symbols-outlined text-blue-400 text-xl flex-shrink-0 mt-0.5">lock</span>
+          <div class="space-y-1">
+            <div class="font-semibold text-white flex flex-wrap items-center gap-2">
+              <span>Zero-Credential Storage & Interception Guarantee</span>
+              <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Privacy First</span>
+            </div>
+            <p class="text-gray-300 leading-relaxed text-xs">
+              This application <strong>never asks for, collects, intercepts, or stores your ERP password, OTP, or session cookies</strong>. Authentication occurs directly on the official university portal (<code class="text-blue-300">https://erp.sathyabama.ac.in</code>).
+            </p>
+          </div>
+        </div>
 
-        <form id="loginForm" class="space-y-2.5 sm:space-y-4" onsubmit="handleLoginSubmit(event)">
-          <div>
-            <label for="regNumber" class="block text-[11px] sm:text-xs font-semibold text-gray-300 uppercase tracking-wider mb-1 sm:mb-1.5">Register Number *</label>
-            <div class="relative flex items-center glass-input rounded-xl overflow-hidden">
-              <span class="material-symbols-outlined text-gray-400 absolute left-3 text-lg pointer-events-none">person</span>
-              <input type="text" id="regNumber" name="regNumber" placeholder="Register Number" required
-                     autocomplete="username" maxlength="30" spellcheck="false"
-                     autocapitalize="characters" autocorrect="off" enterkeyhint="next"
-                     class="w-full bg-transparent pl-10 pr-4 py-2.5 sm:py-3 text-base sm:text-sm text-white placeholder-gray-500 focus:outline-none" />
+        <!-- Data Access Scope (Transparency) -->
+        <div class="mb-8">
+          <h2 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+            <span class="material-symbols-outlined text-sm text-blue-400">inventory_2</span>
+            <span>Permitted Information Scope (What Is Displayed)</span>
+          </h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 hover:border-blue-500/30 transition-all">
+              <div class="w-8 h-8 rounded-lg bg-blue-600/20 text-blue-400 flex items-center justify-center mb-2">
+                <span class="material-symbols-outlined text-lg">person</span>
+              </div>
+              <h3 class="text-xs font-semibold text-white">Student Dossier</h3>
+              <p class="text-[11px] text-gray-400 mt-1">Roll & register number, department, section, batch, guardian contact.</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 hover:border-emerald-500/30 transition-all">
+              <div class="w-8 h-8 rounded-lg bg-emerald-600/20 text-emerald-400 flex items-center justify-center mb-2">
+                <span class="material-symbols-outlined text-lg">fact_check</span>
+              </div>
+              <h3 class="text-xs font-semibold text-white">Attendance Clearance</h3>
+              <p class="text-[11px] text-gray-400 mt-1">Strict 80% threshold calculation, daily logs, safe-to-miss projections.</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 hover:border-amber-500/30 transition-all">
+              <div class="w-8 h-8 rounded-lg bg-amber-600/20 text-amber-400 flex items-center justify-center mb-2">
+                <span class="material-symbols-outlined text-lg">grade</span>
+              </div>
+              <h3 class="text-xs font-semibold text-white">CAE Exam Results</h3>
+              <p class="text-[11px] text-gray-400 mt-1">Continuous assessment marks (CAE 1 & 2), pass/fail status, GPA history.</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 hover:border-purple-500/30 transition-all">
+              <div class="w-8 h-8 rounded-lg bg-purple-600/20 text-purple-400 flex items-center justify-center mb-2">
+                <span class="material-symbols-outlined text-lg">calendar_month</span>
+              </div>
+              <h3 class="text-xs font-semibold text-white">Academic Timetable</h3>
+              <p class="text-[11px] text-gray-400 mt-1">Period schedule, lab blocks, day matrix, and verified faculty roster.</p>
             </div>
           </div>
+        </div>
 
-          <div>
-            <label for="password" class="block text-[11px] sm:text-xs font-semibold text-gray-300 uppercase tracking-wider mb-1 sm:mb-1.5">Password *</label>
-            <div class="relative flex items-center glass-input rounded-xl overflow-hidden">
-              <span class="material-symbols-outlined text-gray-400 absolute left-3 text-lg pointer-events-none">lock</span>
-              <input type="password" id="password" name="password" placeholder="••••••••" required
-                     autocomplete="current-password" maxlength="128" enterkeyhint="go"
-                     autocapitalize="none" autocorrect="off"
-                     class="w-full bg-transparent pl-10 pr-11 py-2.5 sm:py-3 text-base sm:text-sm text-white placeholder-gray-500 focus:outline-none" />
-              <button type="button" id="togglePasswordBtn" onclick="togglePasswordVisibility()" tabindex="-1"
-                      class="absolute right-2.5 text-gray-400 hover:text-white p-1 rounded-lg transition-colors flex items-center justify-center"
-                      title="Toggle password visibility" aria-label="Toggle password visibility">
-                <span class="material-symbols-outlined text-lg" id="togglePasswordIcon">visibility</span>
+        <!-- Integration Workflow Steps -->
+        <div class="space-y-6">
+          <h2 class="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-2">
+            <span class="material-symbols-outlined text-sm text-blue-400">linear_scale</span>
+            <span>3-Step Authorization Workflow</span>
+          </h2>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            
+            <!-- Step 1 Card -->
+            <div class="p-4 rounded-xl bg-white/[0.02] border border-white/10 flex flex-col justify-between relative overflow-hidden">
+              <div class="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-blue-600/20 text-blue-400 text-xs font-bold flex items-center justify-center">1</div>
+              <div>
+                <span class="text-[10px] font-bold text-blue-400 uppercase tracking-wider block mb-1">Step 1</span>
+                <h3 class="text-sm font-bold text-white mb-1.5">Open Official College ERP</h3>
+                <p class="text-xs text-gray-400 leading-relaxed mb-4">
+                  Launch the official Sathyabama portal in a separate browser tab. Keep this dashboard open in the current tab.
+                </p>
+              </div>
+              <button type="button" id="openOfficialErpBtn" onclick="openOfficialErp()"
+                      class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-xs transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20">
+                <span class="material-symbols-outlined text-base">open_in_new</span>
+                <span>Open Official ERP Portal</span>
+              </button>
+            </div>
+
+            <!-- Step 2 Card -->
+            <div class="p-4 rounded-xl bg-white/[0.02] border border-white/10 flex flex-col justify-between relative overflow-hidden">
+              <div class="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-blue-600/20 text-blue-400 text-xs font-bold flex items-center justify-center">2</div>
+              <div>
+                <span class="text-[10px] font-bold text-blue-400 uppercase tracking-wider block mb-1">Step 2</span>
+                <h3 class="text-sm font-bold text-white mb-1.5">Sign In Directly</h3>
+                <p class="text-xs text-gray-400 leading-relaxed mb-4">
+                  Log in on the university portal tab using your official credentials. Complete the Cloudflare Turnstile/CAPTCHA security verification.
+                </p>
+              </div>
+              <div class="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 flex items-center gap-2">
+                <span class="material-symbols-outlined text-base flex-shrink-0">check_circle</span>
+                <span>Your password stays strictly on college servers.</span>
+              </div>
+            </div>
+
+            <!-- Step 3 Card -->
+            <div class="p-4 rounded-xl bg-white/[0.02] border border-white/10 flex flex-col justify-between relative overflow-hidden">
+              <div class="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-blue-600/20 text-blue-400 text-xs font-bold flex items-center justify-center">3</div>
+              <div>
+                <span class="text-[10px] font-bold text-blue-400 uppercase tracking-wider block mb-1">Step 3</span>
+                <h3 class="text-sm font-bold text-white mb-1.5">Authorize & Sync Data</h3>
+                <p class="text-xs text-gray-400 leading-relaxed mb-4">
+                  Connect your academic data using one of the user-authorized methods below to render your live dashboard.
+                </p>
+              </div>
+              <a href="#integrationMethods" class="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs transition-all flex items-center justify-center gap-2 border border-white/10">
+                <span class="material-symbols-outlined text-base">sync_alt</span>
+                <span>Choose Sync Method</span>
+              </a>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Browser SOP & Integration Architecture Notice -->
+        <div class="mt-6 p-4 rounded-xl bg-white/[0.02] border border-white/10 text-xs space-y-2">
+          <div class="flex items-center gap-2 text-gray-300 font-semibold">
+            <span class="material-symbols-outlined text-sm text-amber-400">info</span>
+            <span>Why is user authorization required? (Same-Origin Policy Notice)</span>
+          </div>
+          <p class="text-gray-400 leading-relaxed text-[11px]">
+            Modern web browser security strictly enforces the <strong>Same-Origin Policy (SOP)</strong>. Because the official ERP runs on <code class="text-blue-300">https://erp.sathyabama.ac.in</code> and this dashboard runs on this web origin, browsers prohibit third-party tabs from automatically reading session cookies or private DOM content without explicit institutional Single Sign-On (SSO) or user-directed data transfer. This protects your university account from unauthorized cross-site tracking.
+          </p>
+        </div>
+
+        <!-- AUTHORIZATION & SYNC METHODS CONTAINER -->
+        <div id="integrationMethods" class="mt-8 pt-6 border-t border-white/10">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <span class="material-symbols-outlined text-base text-blue-400">bolt</span>
+              <span>Load Authorized Academic Data</span>
+            </h2>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="loadDemoProfile()" 
+                      class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold flex items-center gap-1.5 transition-all"
+                      title="Load verified sample student data to preview dashboard">
+                <span class="material-symbols-outlined text-sm">visibility</span>
+                <span>Instant Demo Preview</span>
               </button>
             </div>
           </div>
 
-          <div class="flex items-center justify-between pt-0.5">
-            <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer select-none">
-              <input type="checkbox" id="rememberMe" class="w-4 h-4 rounded bg-gray-800 border-gray-600 text-blue-600 focus:ring-blue-500 focus:ring-offset-gray-900" />
-              <span>Remember Register Number</span>
-            </label>
-          </div>
-
-          <div class="pt-1.5">
-            <button type="submit" id="submitBtn" 
-                    class="w-full py-3 sm:py-3.5 px-6 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-sm transition-all shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2">
-              <span class="material-symbols-outlined text-lg">login</span>
-              <span>Sign In to Dashboard</span>
+          <!-- Method Selector Tabs -->
+          <div class="flex items-center gap-2 mb-4 overflow-x-auto no-scrollbar">
+            <button type="button" id="method-tab-file" onclick="setSyncMethod('file')"
+                    class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow-lg shadow-blue-500/25 flex items-center gap-2 transition-all flex-shrink-0">
+              <span class="material-symbols-outlined text-base">upload_file</span>
+              <span>Import Report / JSON</span>
+            </button>
+            <button type="button" id="method-tab-paste" onclick="setSyncMethod('paste')"
+                    class="px-3.5 py-2 rounded-xl text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 flex items-center gap-2 transition-all flex-shrink-0">
+              <span class="material-symbols-outlined text-base">content_paste</span>
+              <span>Paste Authorized Payload</span>
+            </button>
+            <button type="button" id="method-tab-token" onclick="setSyncMethod('token')"
+                    class="px-3.5 py-2 rounded-xl text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 flex items-center gap-2 transition-all flex-shrink-0">
+              <span class="material-symbols-outlined text-base">key</span>
+              <span>Institutional API Token</span>
             </button>
           </div>
-        </form>
+
+          <!-- Status / Error Notification Box -->
+          <div id="statusMessage" class="hidden mb-4"></div>
+
+          <!-- Method 1: File Upload Pane -->
+          <div id="method-pane-file" class="space-y-3">
+            <div id="dropZone" 
+                 class="border-2 border-dashed border-white/20 hover:border-blue-500/50 rounded-2xl p-6 text-center cursor-pointer transition-all bg-white/[0.01] hover:bg-blue-500/[0.02]"
+                 onclick="document.getElementById('fileInput').click()"
+                 ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)">
+              <input type="file" id="fileInput" accept=".json,.txt" class="hidden" onchange="handleFileSelect(event)" />
+              <div class="w-12 h-12 rounded-2xl bg-blue-600/15 border border-blue-500/30 text-blue-400 flex items-center justify-center mx-auto mb-3">
+                <span class="material-symbols-outlined text-2xl">cloud_upload</span>
+              </div>
+              <p class="text-sm font-semibold text-white mb-1">Click to browse or drop authorized academic file here</p>
+              <p class="text-xs text-gray-400">Supports exported JSON (.json) or student report documents</p>
+            </div>
+            <div class="flex items-center justify-between text-xs text-gray-400 pt-1">
+              <span>Need a reference template?</span>
+              <button type="button" onclick="downloadSampleTemplate()" class="text-blue-400 hover:text-blue-300 flex items-center gap-1 font-semibold">
+                <span class="material-symbols-outlined text-sm">download</span>
+                <span>Download Sample Template (.json)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Method 2: Direct Paste Pane -->
+          <div id="method-pane-paste" class="hidden space-y-3">
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="jsonPayloadInput" class="text-xs font-semibold text-gray-300">Paste Authorized Academic JSON</label>
+                <button type="button" onclick="pasteSampleTemplate()" class="text-[11px] text-blue-400 hover:text-blue-300 flex items-center gap-1 font-semibold">
+                  <span class="material-symbols-outlined text-sm">file_copy</span>
+                  <span>Insert Sample Payload</span>
+                </button>
+              </div>
+              <textarea id="jsonPayloadInput" rows="7" spellcheck="false"
+                        placeholder="Paste your authorized academic JSON here (e.g. { &quot;studentDetails&quot;: { ... }, &quot;attendanceSummary&quot;: { ... } })"
+                        class="w-full glass-input rounded-xl p-3 text-xs font-mono text-gray-200 placeholder-gray-500 focus:outline-none resize-y"></textarea>
+            </div>
+            <button type="button" id="syncPayloadBtn" onclick="handleSyncPayload()"
+                    class="w-full py-3 px-6 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-xs sm:text-sm transition-all shadow-lg shadow-blue-600/20 flex items-center justify-center gap-2">
+              <span class="material-symbols-outlined text-base">sync</span>
+              <span>Validate & Render Dashboard</span>
+            </button>
+          </div>
+
+          <!-- Method 3: Institutional API Token Pane -->
+          <div id="method-pane-token" class="hidden space-y-3">
+            <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs">
+              <div class="flex items-center gap-1.5 font-semibold mb-1">
+                <span class="material-symbols-outlined text-sm">vpn_key</span>
+                <span>Approved Institutional Developer Access</span>
+              </div>
+              <p class="text-[11px] text-gray-300 leading-relaxed">
+                If your university department or administration has granted you an authorized read-only API access token, enter it below to sync live records directly through the university REST proxy without storing passwords.
+              </p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="tokenRegNo" class="block text-[11px] font-semibold text-gray-300 uppercase tracking-wider mb-1">Register Number *</label>
+                <input type="text" id="tokenRegNo" placeholder="e.g. 41110892" class="w-full glass-input rounded-xl px-3 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none" />
+              </div>
+              <div>
+                <label for="tokenStudentId" class="block text-[11px] font-semibold text-gray-300 uppercase tracking-wider mb-1">Student ID (Optional)</label>
+                <input type="text" id="tokenStudentId" placeholder="e.g. 54321" class="w-full glass-input rounded-xl px-3 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none" />
+              </div>
+            </div>
+            <div>
+              <label for="bearerTokenInput" class="block text-[11px] font-semibold text-gray-300 uppercase tracking-wider mb-1">Authorized Session / Bearer Token *</label>
+              <input type="password" id="bearerTokenInput" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full glass-input rounded-xl px-3 py-2.5 text-xs text-white font-mono placeholder-gray-500 focus:outline-none" />
+            </div>
+            <button type="button" id="syncTokenBtn" onclick="handleTokenSync()"
+                    class="w-full py-3 px-6 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-xs sm:text-sm transition-all shadow-lg shadow-blue-600/20 flex items-center justify-center gap-2">
+              <span class="material-symbols-outlined text-base">cloud_sync</span>
+              <span>Connect via Authorized API Token</span>
+            </button>
+          </div>
+
+        </div>
+
       </div>
     </section>
 
@@ -127,13 +341,13 @@
       <!-- Desktop Student Header Bar (Large screen view) -->
       <div class="hidden md:flex glass-card rounded-2xl p-6 items-center justify-between gap-4">
         <div class="flex items-center gap-4 text-left">
-          <div id="avatarInitials" class="w-12 h-12 rounded-xl bg-blue-600/20 border border-blue-500/30 text-blue-400 font-bold text-lg flex items-center justify-center">
+          <div id="avatarInitials" class="w-12 h-12 rounded-xl bg-blue-600/20 border border-blue-500/30 text-blue-400 font-bold text-lg flex items-center justify-center shadow-lg shadow-blue-600/15">
             --
           </div>
           <div>
             <h2 id="headerStudentName" class="text-xl font-bold text-white tracking-tight">--</h2>
             <div class="flex flex-wrap items-center justify-start gap-2 text-xs text-gray-400 mt-0.5">
-              <span id="headerRegNo" class="font-semibold">--</span>
+              <span id="headerRegNo" class="font-semibold text-gray-300">--</span>
               <span>•</span>
               <span id="headerBranch">--</span>
             </div>
@@ -141,9 +355,17 @@
         </div>
 
         <div class="flex items-center gap-3">
+          <div id="headerConnectionBadge" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs font-semibold">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="headerConnectionBadgeText">Authorized Session</span>
+          </div>
+          <button onclick="handleSwitchSession()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white border border-white/10 flex items-center gap-1.5 transition-all" title="Sync or import new student records">
+            <span class="material-symbols-outlined text-sm">sync_alt</span>
+            <span>Switch Data</span>
+          </button>
           <button onclick="handleSignOut()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 flex items-center gap-1.5 transition-all">
             <span class="material-symbols-outlined text-sm">logout</span>
-            <span>Sign Out</span>
+            <span>Disconnect</span>
           </button>
         </div>
       </div>
@@ -163,9 +385,14 @@
             </div>
           </div>
         </div>
-        <button onclick="handleSignOut()" class="p-2 rounded-lg bg-red-500/10 active:bg-red-500/25 text-red-400 border border-red-500/20 flex items-center justify-center transition-all flex-shrink-0" title="Sign Out">
-          <span class="material-symbols-outlined text-base">logout</span>
-        </button>
+        <div class="flex items-center gap-1.5 flex-shrink-0">
+          <button onclick="handleSwitchSession()" class="p-2 rounded-lg bg-white/5 active:bg-white/10 text-gray-300 border border-white/10 flex items-center justify-center transition-all" title="Switch Session Data">
+            <span class="material-symbols-outlined text-base">sync_alt</span>
+          </button>
+          <button onclick="handleSignOut()" class="p-2 rounded-lg bg-red-500/10 active:bg-red-500/25 text-red-400 border border-red-500/20 flex items-center justify-center transition-all flex-shrink-0" title="Disconnect Session">
+            <span class="material-symbols-outlined text-base">logout</span>
+          </button>
+        </div>
       </div>
 
       <!-- Desktop Navigation Bar Tabs -->

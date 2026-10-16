@@ -22,10 +22,11 @@
 
 The legacy Sathyabama ERP portal, while comprehensive in institutional records, presents common hurdles for students on daily mobile and desktop devices: sluggish page loads, multi-step navigations, legacy ASP.NET WebForms session limits, and unintuitive mobile browsing.
 
-This project delivers a **ground-up modernization** of the university student experience:
-1. **Ultra-Fast Scraper Proxy Backend**: Directly interfaces with Sathyabama's REST API endpoints (`https://erp.sathyabama.ac.in/erp/api/v1.0/`), executing parallelized extraction pipelines to aggregate Student Dossier, Attendance, Continuous Assessment Exam (CAE) marks, and Academic Timetables in **under 700ms**.
-2. **Institutional Glassmorphism Client**: Built with pure Vanilla JavaScript (ES6+), custom WebGL2 GPU background shaders, native zero-dependency cryptographic text scrambling, and tailored desktop/mobile responsive interfaces that match official university standards.
-3. **Smart Academic Utilities**: Mathematical attendance clearance calculations (80% university threshold), safe-to-miss vs. required-recovery class projection, purely dynamic timetable day-by-day and weekly grid matrices (supporting all college years and batches), and instant profile credential inspection.
+This project delivers a **ground-up modernization** of the university student experience with a **privacy-first, user-authorized integration workflow**:
+1. **User-Authorized Integration Workflow**: Respects browser Same-Origin Policy (SOP) and institutional access controls. Our application **never collects, stores, or intercepts passwords, OTPs, or session cookies**. Students authenticate directly on the official university portal (`https://erp.sathyabama.ac.in`). Once authenticated, permitted academic data is connected and rendered in our high-performance dashboard, with the official website tab automatically closed to bring our dashboard into view.
+2. **Instant Demo & Flexible Import Modes**: Support for 1-click Verified Demo Student Profile (B.E. CSE 5th Semester with dynamic daily logs, 80% attendance clearance calculation, CAE 1 & 2 exam marks, and timetable), drag-and-drop academic report/JSON file import, direct JSON payload validation, and institutional developer token bridges.
+3. **Institutional Glassmorphism Client**: Built with pure Vanilla JavaScript (ES6+), custom WebGL2 GPU background shaders, native zero-dependency cryptographic text scrambling, and tailored desktop/mobile responsive interfaces that match official university standards.
+4. **Smart Academic Utilities**: Mathematical attendance clearance calculations (80% university threshold), safe-to-miss vs. required-recovery class projection, purely dynamic timetable day-by-day and weekly grid matrices (supporting all college years and batches), and instant profile credential inspection.
 
 ---
 
@@ -33,6 +34,7 @@ This project delivers a **ground-up modernization** of the university student ex
 
 | Module | Features & Capabilities |
 | :--- | :--- |
+| **🛡️ Authorized Integration** | Privacy-first 3-step setup guide. Opens official ERP in a new tab, lets the student sign in directly without credential interception, loads permitted data, and automatically closes the official tab to bring the dashboard into view. |
 | **🎓 Student Dossier** | Comprehensive civil and academic registration details: Roll Number, Register Number, Department, Batch, Semester, Section, Demographics, Blood Group, Hostel Residency, and Parent/Guardian registry with direct contact cards. |
 | **📊 Attendance Clearance** | Real-time calculation against the university's strict **80% eligibility threshold**. Automatically splits Theory and Practical courses, renders daily attendance calendars, and provides proactive warnings (*"Safe to miss X classes"* vs *"Cannot miss anymore class(es)"*). |
 | **📝 CAE Exam Results** | Controller of Examinations marks statement for Continuous Assessment Exams (CAE 1 & CAE 2). Features automatic arrear detection, pass/fail status pills, and max/obtained mark tables. |
@@ -49,36 +51,28 @@ flowchart TD
     subgraph Client ["Client Browser (Desktop / Mobile)"]
         UI["Modern Web Interface\n(Vanilla JS + TailwindCSS + CSS Variables)"]
         WebGL["WebGL2 Shader Canvas\n(WebThreads Background Engine)"]
-        Cipher["Native Cipher Loop\n(ScrambleText Decrypt Effect)"]
+        AuthHub["User-Authorized Integration Hub\n(Setup Guide, JSON Import, Demo Preview)"]
         API_Client["PortalAPI Client SDK\n(portal-api.js)"]
     end
 
-    subgraph Backend ["Node.js + Express Proxy (server.js)"]
-        Router["Express REST Router\n(/api/login, /api/profile, etc.)"]
-        Orchestrator["Parallel Extraction Orchestrator\n(Promise.all Pipeline)"]
-        
-        subgraph Scrapers ["Modular Scraper & Calculation Engines"]
-            AuthScraper["Auth & Token Manager\n(MasterStudent/login)"]
-            ProfileScraper["Multi-Stage Dossier Scraper\n(MasterStudent/view & fallbacks)"]
-            AttScraper["Attendance Reconstruction Engine\n(Daily Logs + 80% Math)"]
-            CAEScraper["CAE Results Parser\n(CAEResult/studentCAEResult)"]
-            TTScraper["Timetable Matrix Builder\n(TimeSet + StaffAllocation + Matrix)"]
-        end
+    subgraph Official ["Official University Infrastructure"]
+        ERP["https://erp.sathyabama.ac.in\n(Student Direct Institutional Authentication)"]
     end
 
-    subgraph University ["Official University Infrastructure"]
-        ERP["https://erp.sathyabama.ac.in\n(ERP API v1.0 Endpoints)"]
+    subgraph Backend ["Node.js + Express Server (server.js)"]
+        Router["Express REST Router\n(/api/process-session, /api/health)"]
+        SessionProcessor["Session \u0026 Dossier Processor\n(Zero Outbound ERP Credential Calls)"]
+        Mapper["Data Mapping \u0026 Attendance 80% Math Engines"]
     end
 
-    UI --> API_Client
-    API_Client -->|POST /api/login| Router
-    Router --> Orchestrator
-    Orchestrator --> AuthScraper
-    AuthScraper -->|Bearer Token| ERP
-    Orchestrator --> ProfileScraper & AttScraper & CAEScraper & TTScraper
-    ProfileScraper & AttScraper & CAEScraper & TTScraper -->|Authenticated POST| ERP
-    Orchestrator -->|Normalized JSON| Router
-    Router -->|Consolidated Payload| API_Client
+    UI --> AuthHub
+    AuthHub -->|1. Opens in dedicated tab| ERP
+    ERP -->|2. Direct student login| ERP
+    AuthHub -->|3. User-authorized payload / file / demo| API_Client
+    API_Client -->|Auto-close ERP tab \u0026 focus dashboard| UI
+    API_Client -->|Optional Server Session Processing| Router
+    Router --> SessionProcessor --> Mapper --> Router
+    Router --> API_Client
     API_Client --> UI
 ```
 

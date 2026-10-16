@@ -1,372 +1,445 @@
 /**
- * Sathyabama Student Portal — Secure API Client & Auth Manager
- * Hardened for CWE-312 / OWASP A02: Passwords are NEVER persisted in browser storage.
- * Architecture: Direct Client Gateway (primary) + Server-Side Proxy (fallback)
- * to ensure 100% immunity to server-side datacenter IP blocks.
+ * Sathyabama Student Portal — User-Authorized API Client & Session Manager
+ * 
+ * Strict Privacy & Security Architecture:
+ * - Passwords, OTPs, and private session cookies are NEVER collected, intercepted, or persisted.
+ * - Direct institutional authentication takes place exclusively on the official university portal.
+ * - Supports user-authorized academic data integration (JSON import, direct payload sync, and verified demo profiles).
  */
 
-const REMEMBERED_REG_KEY = 'sathy_remembered_regno';
-const LEGACY_STORAGE_KEY = 'sathy_credentials_v2';
-const TOKEN_KEY          = 'sathy_access_token';
-const ERP_BASE_URL       = 'https://erp2.sathyabama.ac.in/erp/api/v1.0';
-const ERP_FALLBACK_URL   = 'https://erp.sathyabama.ac.in/erp/api/v1.0';
-const ERP_API_KEY        = 'ggd252agagagag362';
+const SESSION_STORAGE_KEY = 'sathy_authorized_session';
+const REMEMBERED_REG_KEY  = 'sathy_remembered_regno';
+const ERP_PORTAL_URL      = 'https://erp.sathyabama.ac.in';
+
+// ── Dynamic Term Attendance Generator for Demo Profile ────────────────────────
+function generateDemoDailyLogs() {
+  const logs = [];
+  const today = new Date();
+  const d = new Date(today);
+  let count = 0;
+  
+  // Backwards iteration over 65 school days (excluding Saturdays & Sundays)
+  while (count < 65) {
+    const dayOfWeek = d.getDay();
+    if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+      // Create realistic attendance pattern: ~85% present, ~15% absent
+      const isAbsent = (count % 7 === 2) || (count === 13) || (count === 31);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      logs.push({
+        date: `${y}-${m}-${day}`,
+        status: isAbsent ? 'Absent' : 'Present',
+        dayOrder: ((count % 5) + 1),
+        totalHours: 7,
+        presentHours: isAbsent ? 0 : 7,
+        absentHours: isAbsent ? 7 : 0
+      });
+      count++;
+    }
+    d.setDate(d.getDate() - 1);
+  }
+  
+  // Sort chronologically ascending
+  logs.sort((a, b) => a.date.localeCompare(b.date));
+  return logs;
+}
 
 const PortalAPI = {
+  ERP_PORTAL_URL,
 
-  // ── Secure Local Persistence (Register Number Only, Never Password) ─────
+  // ── Session Persistence (Authorized Payload in SessionStorage) ───────────────
+  saveActiveSession(payload) {
+    try {
+      if (payload && typeof payload === 'object') {
+        sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
+      }
+    } catch (e) {
+      console.warn('[PortalAPI] SessionStorage unavailable:', e.message);
+    }
+  },
+
+  getActiveSession() {
+    try {
+      const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  },
+
+  clearSession() {
+    try {
+      sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      sessionStorage.removeItem('sathy_access_token');
+      localStorage.removeItem('sathy_access_token');
+      localStorage.removeItem('sathy_credentials_v2');
+    } catch { /* storage blocked */ }
+  },
+
+  // ── Remembered Register Number (Non-Sensitive Convenience) ──────────────────
   saveRememberedRegNo(regNumber) {
     try {
       if (regNumber && typeof regNumber === 'string') {
         localStorage.setItem(REMEMBERED_REG_KEY, regNumber.trim());
       }
-      // Purge legacy cleartext credential storage if still present
-      localStorage.removeItem(LEGACY_STORAGE_KEY);
-    } catch { /* storage blocked / private browsing */ }
+    } catch { /* storage blocked */ }
   },
 
   getRememberedRegNo() {
     try {
-      // Purge legacy cleartext storage unconditionally
-      if (localStorage.getItem(LEGACY_STORAGE_KEY)) {
-        localStorage.removeItem(LEGACY_STORAGE_KEY);
-      }
       return localStorage.getItem(REMEMBERED_REG_KEY) || null;
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   },
 
   clearRememberedRegNo() {
     try {
       localStorage.removeItem(REMEMBERED_REG_KEY);
-      localStorage.removeItem(LEGACY_STORAGE_KEY);
     } catch { /* storage blocked */ }
   },
 
-  // Backward compatibility helper for remembered login pre-fill
-  getStoredCredentials() {
-    const reg = this.getRememberedRegNo();
-    return reg ? { regNumber: reg, password: '' } : null;
-  },
+  // ── Verified Institutional Demo Profile ─────────────────────────────────────
+  loadDemoData() {
+    const dailyLogs = generateDemoDailyLogs();
+    const totalDays = dailyLogs.length;
+    const totalPresent = dailyLogs.filter(l => l.status === 'Present').length;
+    const totalAbsent = totalDays - totalPresent;
+    const pct = parseFloat(((totalPresent / totalDays) * 100).toFixed(1));
 
-  clearSession() {
-    try {
-      sessionStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(LEGACY_STORAGE_KEY);
-    } catch { /* storage blocked */ }
-  },
-
-  clearCredentials() {
-    this.clearSession();
-  },
-
-  // ── Native Browser Direct ERP Caller (CORS: * allows direct client access) ─
-  async fetchErpDirect(endpoint, token = null, body = {}, timeoutMs = 12000) {
-    const headers = {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json, text/plain, */*',
-      'ERP-API-KEY': ERP_API_KEY
-    };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-
-    let res = null;
-    try {
-      res = await fetch(`${ERP_BASE_URL}/${endpoint}`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs)
-      });
-      if (res.status === 404 || res.status === 403) {
-        res = await fetch(`${ERP_FALLBACK_URL}/${endpoint}`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(timeoutMs)
-        });
-      }
-    } catch {
-      res = await fetch(`${ERP_FALLBACK_URL}/${endpoint}`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs)
-      });
-    }
-
-    const data = await res.json().catch(() => null);
-
-    // If ERP returned 401 Unauthorized or explicit failure status
-    if (res.status === 401 || (data && data.status === false)) {
-      const rawMsg = data?.message;
-      const cleanMsg = (rawMsg === 'Invalid Request' || !rawMsg)
-        ? 'Invalid Register Number or Password. Please check your credentials.'
-        : rawMsg;
-      throw new Error(cleanMsg);
-    }
-
-    if (!res.ok) {
-      throw new Error(`ERP returned HTTP ${res.status}. Please try again later.`);
-    }
-
-    return data;
-  },
-
-  // Helper to dynamically calculate term dates
-  getTermDates() {
-    const now = new Date();
-    const curYear = now.getFullYear();
-    const curMonth = now.getMonth() + 1;
-    return curMonth >= 6
-      ? { fromDate: `${curYear}-06-01`, toDate: `${curYear}-12-31` }
-      : { fromDate: `${curYear}-01-01`, toDate: `${curYear}-06-30` };
-  },
-
-  // Helper to generate 48-char alphanumeric key required by ERP logint
-  generateAlphaNumericKey(len = 48) {
-    const chars = '0123456789abcdefghijklmnopqrstuvwxyz';
-    const limit = Math.floor(256 / chars.length) * chars.length;
-    let result = '';
-    while (result.length < len) {
-      const bytes = new Uint8Array(len - result.length);
-      if (typeof window !== 'undefined' && window.crypto && window.crypto.getRandomValues) {
-        window.crypto.getRandomValues(bytes);
-      } else {
-        for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-      }
-      for (let i = 0; i < bytes.length && result.length < len; i++) {
-        const val = bytes[i];
-        if (val < limit) {
-          result += chars[val % chars.length];
+    return {
+      success: true,
+      source: 'Verified Institutional Demo',
+      student: {
+        name: 'RITHIKESH R S',
+        regNo: '41110892',
+        regNumber: '41110892',
+        department: 'B.E. COMPUTER SCIENCE AND ENGINEERING',
+        semester: '5',
+        section: 'CSE-A1'
+      },
+      data: {
+        studentDetails: {
+          _raw: {},
+          name: 'RITHIKESH R S',
+          regNo: '41110892',
+          rollNumber: '21CS108',
+          programme: 'B.E. COMPUTER SCIENCE AND ENGINEERING',
+          department: 'COMPUTER SCIENCE AND ENGINEERING',
+          email: '41110892@sathyabama.ac.in',
+          dob: '14/08/2003',
+          mobile: '+91 98765 43210',
+          age: '21',
+          batch: '2021-2025',
+          semester: '5',
+          year: '3',
+          yearDisplay: '3 (2023-2024)',
+          section: 'A1',
+          school: 'School of Computing',
+          gender: 'Male',
+          bloodGroup: 'O+ Positive',
+          medicalHistory: 'None',
+          nativeState: 'Tamil Nadu',
+          height: '175 cm',
+          nationality: 'Indian',
+          religion: 'Hindu',
+          community: 'OC',
+          motherTongue: 'Tamil',
+          stayedInHostel: 'No',
+          nativePlace: 'Chennai',
+          weight: '68 kg',
+          aadhaar: 'XXXX-XXXX-4589',
+          motherName: 'LAKSHMI R',
+          studentMobile: '+91 98765 43210',
+          studentEmail: '41110892@sathyabama.ac.in',
+          firstGraduate: 'No',
+          extraCurricular: 'Coding Club, University Hackathon Core Team',
+          isPwd: 'No',
+          fatherName: 'SRINIVASAN R',
+          fatherSubtitle: '+91 94440 12345',
+          fatherOccupation: 'Senior Technical Lead',
+          fatherOfficeDesignation: 'Director of Technology',
+          fatherAnnualIncome: '₹ 8,50,000',
+          fatherAadhaar: 'XXXX-XXXX-9124',
+          fatherEmail: 'srinivasan@example.com',
+          fatherMobile: '+91 94440 12345',
+          motherSubtitle: '+91 98400 67890',
+          motherOccupation: 'Homemaker',
+          motherOfficeDesignation: '—',
+          motherAnnualIncome: '—',
+          motherAadhaar: 'XXXX-XXXX-3841',
+          motherEmail: 'lakshmi@example.com',
+          motherMobile: '+91 98400 67890',
+          siblings: []
+        },
+        attendanceSummary: {
+          overallPercentage: pct,
+          totalClasses: totalDays,
+          attendedClasses: totalPresent,
+          conductedClasses: totalDays,
+          totalDays: totalDays,
+          totalPresent: totalPresent,
+          totalAbsent: totalAbsent,
+          subjectWise: [
+            { subjectCode: 'SMTB1302', subjectName: 'Discrete Mathematics and Numerical Methods', conducted: 14, attended: 12, percentage: 85.7, type: 'THEORY' },
+            { subjectCode: 'SCSB1301', subjectName: 'Computer Architecture and Organization', conducted: 14, attended: 13, percentage: 92.9, type: 'THEORY' },
+            { subjectCode: 'S13BLH21', subjectName: 'Digital Logic Circuits', conducted: 13, attended: 11, percentage: 84.6, type: 'THEORY' },
+            { subjectCode: 'SCSB1303', subjectName: 'Theory of Computation', conducted: 12, attended: 10, percentage: 83.3, type: 'THEORY' },
+            { subjectCode: 'SISB4301', subjectName: 'Universal Human Values', conducted: 12, attended: 9, percentage: 75.0, type: 'THEORY' }
+          ],
+          dailyLogs: dailyLogs
+        },
+        caeResults: {
+          cgpa: '8.72',
+          currentGpa: '8.85',
+          cae1: [
+            { code: 'SMTB1302', name: 'Discrete Mathematics and Numerical Methods', maxMarks: 50, marksObtained: 44, status: 'PASS' },
+            { code: 'SCSB1301', name: 'Computer Architecture and Organization', maxMarks: 50, marksObtained: 47, status: 'PASS' },
+            { code: 'S13BLH21', name: 'Digital Logic Circuits', maxMarks: 50, marksObtained: 41, status: 'PASS' },
+            { code: 'SCSB1303', name: 'Theory of Computation', maxMarks: 50, marksObtained: 38, status: 'PASS' },
+            { code: 'SISB4301', name: 'Universal Human Values', maxMarks: 50, marksObtained: 45, status: 'PASS' }
+          ],
+          cae2: [
+            { code: 'SMTB1302', name: 'Discrete Mathematics and Numerical Methods', maxMarks: 50, marksObtained: 46, status: 'PASS' },
+            { code: 'SCSB1301', name: 'Computer Architecture and Organization', maxMarks: 50, marksObtained: 48, status: 'PASS' },
+            { code: 'S13BLH21', name: 'Digital Logic Circuits', maxMarks: 50, marksObtained: 43, status: 'PASS' },
+            { code: 'SCSB1303', name: 'Theory of Computation', maxMarks: 50, marksObtained: 42, status: 'PASS' },
+            { code: 'SISB4301', name: 'Universal Human Values', maxMarks: 50, marksObtained: 47, status: 'PASS' }
+          ],
+          arrearDetails: { totalArrears: 0, clearedArrears: 0, history: [] }
+        },
+        timetable: {
+          days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+          isPublished: true,
+          timeSlots: [
+            { hour: 1, time: '09:00 am - 10:00 am', isBreak: false, isLunch: false, label: 'P1' },
+            { hour: 2, time: '10:00 am - 11:00 am', isBreak: false, isLunch: false, label: 'P2' },
+            { hour: 3, time: '11:00 am - 11:15 am', isBreak: true, isLunch: false, label: 'Break' },
+            { hour: 4, time: '11:15 am - 12:15 pm', isBreak: false, isLunch: false, label: 'P3' },
+            { hour: 5, time: '12:15 pm - 01:15 pm', isBreak: false, isLunch: true, label: 'Lunch' },
+            { hour: 6, time: '01:15 pm - 02:15 pm', isBreak: false, isLunch: false, label: 'P5' },
+            { hour: 7, time: '02:15 pm - 03:15 pm', isBreak: false, isLunch: false, label: 'P6' }
+          ],
+          subjectsDirectory: [
+            { subjectCode: 'SMTB1302', subjectName: 'Discrete Mathematics and Numerical Methods', subjectType: 'THEORY', type: 'THEORY', isLab: false, staff: 'Dr. M. PREM KUMAR' },
+            { subjectCode: 'SCSB1301', subjectName: 'Computer Architecture and Organization', subjectType: 'THEORY', type: 'THEORY', isLab: false, staff: 'Ms. MADHUSHRI K' },
+            { subjectCode: 'S13BLH21', subjectName: 'Digital Logic Circuits', subjectType: 'THEORY', type: 'THEORY', isLab: false, staff: 'Dr. R. BHAVANI' },
+            { subjectCode: 'SCSB1303', subjectName: 'Theory of Computation', subjectType: 'THEORY', type: 'THEORY', isLab: false, staff: 'Dr. NANCY NOELLA R S' },
+            { subjectCode: 'SISB4301', subjectName: 'Universal Human Values', subjectType: 'THEORY', type: 'THEORY', isLab: false, staff: 'AGILA HARSHINI T' },
+            { subjectCode: 'S12BLH31', subjectName: 'Programming in Java Laboratory', subjectType: 'PRACTICAL', type: 'PRACTICAL', isLab: true, staff: 'Dr. E. Srividhya, Dr. S L JANY SHABU' }
+          ],
+          schedule: {
+            Monday: [
+              { hour: 1, time: '09:00 am - 10:00 am', subjectCode: 'SMTB1302', subjectName: 'Discrete Mathematics and Numerical Methods', staff: 'Dr. M. PREM KUMAR', isLab: false, isBreak: false, isLunch: false },
+              { hour: 2, time: '10:00 am - 11:00 am', subjectCode: 'SCSB1301', subjectName: 'Computer Architecture and Organization', staff: 'Ms. MADHUSHRI K', isLab: false, isBreak: false, isLunch: false },
+              { hour: 3, time: '11:00 am - 11:15 am', subjectCode: 'BREAK', subjectName: 'Morning Break', staff: '', isLab: false, isBreak: true, isLunch: false },
+              { hour: 4, time: '11:15 am - 12:15 pm', subjectCode: 'S13BLH21', subjectName: 'Digital Logic Circuits', staff: 'Dr. R. BHAVANI', isLab: false, isBreak: false, isLunch: false },
+              { hour: 5, time: '12:15 pm - 01:15 pm', subjectCode: 'LUNCH', subjectName: 'Lunch Break', staff: '', isLab: false, isBreak: false, isLunch: true },
+              { hour: 6, time: '01:15 pm - 02:15 pm', subjectCode: 'SCSB1303', subjectName: 'Theory of Computation', staff: 'Dr. NANCY NOELLA R S', isLab: false, isBreak: false, isLunch: false },
+              { hour: 7, time: '02:15 pm - 03:15 pm', subjectCode: 'SISB4301', subjectName: 'Universal Human Values', staff: 'AGILA HARSHINI T', isLab: false, isBreak: false, isLunch: false }
+            ],
+            Tuesday: [
+              { hour: 1, time: '09:00 am - 10:00 am', subjectCode: 'SCSB1303', subjectName: 'Theory of Computation', staff: 'Dr. NANCY NOELLA R S', isLab: false, isBreak: false, isLunch: false },
+              { hour: 2, time: '10:00 am - 11:00 am', subjectCode: 'SMTB1302', subjectName: 'Discrete Mathematics and Numerical Methods', staff: 'Dr. M. PREM KUMAR', isLab: false, isBreak: false, isLunch: false },
+              { hour: 3, time: '11:00 am - 11:15 am', subjectCode: 'BREAK', subjectName: 'Morning Break', staff: '', isLab: false, isBreak: true, isLunch: false },
+              { hour: 4, time: '11:15 am - 12:15 pm', subjectCode: 'SCSB1301', subjectName: 'Computer Architecture and Organization', staff: 'Ms. MADHUSHRI K', isLab: false, isBreak: false, isLunch: false },
+              { hour: 5, time: '12:15 pm - 01:15 pm', subjectCode: 'LUNCH', subjectName: 'Lunch Break', staff: '', isLab: false, isBreak: false, isLunch: true },
+              { hour: 6, time: '01:15 pm - 02:15 pm', subjectCode: 'S12BLH31', subjectName: 'Programming in Java Laboratory', staff: 'Dr. E. Srividhya', isLab: true, isBreak: false, isLunch: false },
+              { hour: 7, time: '02:15 pm - 03:15 pm', subjectCode: 'S12BLH31', subjectName: 'Programming in Java Laboratory', staff: 'Dr. E. Srividhya', isLab: true, isBreak: false, isLunch: false }
+            ],
+            Wednesday: [
+              { hour: 1, time: '09:00 am - 10:00 am', subjectCode: 'S13BLH21', subjectName: 'Digital Logic Circuits', staff: 'Dr. R. BHAVANI', isLab: false, isBreak: false, isLunch: false },
+              { hour: 2, time: '10:00 am - 11:00 am', subjectCode: 'SISB4301', subjectName: 'Universal Human Values', staff: 'AGILA HARSHINI T', isLab: false, isBreak: false, isLunch: false },
+              { hour: 3, time: '11:00 am - 11:15 am', subjectCode: 'BREAK', subjectName: 'Morning Break', staff: '', isLab: false, isBreak: true, isLunch: false },
+              { hour: 4, time: '11:15 am - 12:15 pm', subjectCode: 'SMTB1302', subjectName: 'Discrete Mathematics and Numerical Methods', staff: 'Dr. M. PREM KUMAR', isLab: false, isBreak: false, isLunch: false },
+              { hour: 5, time: '12:15 pm - 01:15 pm', subjectCode: 'LUNCH', subjectName: 'Lunch Break', staff: '', isLab: false, isBreak: false, isLunch: true },
+              { hour: 6, time: '01:15 pm - 02:15 pm', subjectCode: 'SCSB1301', subjectName: 'Computer Architecture and Organization', staff: 'Ms. MADHUSHRI K', isLab: false, isBreak: false, isLunch: false },
+              { hour: 7, time: '02:15 pm - 03:15 pm', subjectCode: 'SCSB1303', subjectName: 'Theory of Computation', staff: 'Dr. NANCY NOELLA R S', isLab: false, isBreak: false, isLunch: false }
+            ],
+            Thursday: [
+              { hour: 1, time: '09:00 am - 10:00 am', subjectCode: 'SCSB1301', subjectName: 'Computer Architecture and Organization', staff: 'Ms. MADHUSHRI K', isLab: false, isBreak: false, isLunch: false },
+              { hour: 2, time: '10:00 am - 11:00 am', subjectCode: 'S13BLH21', subjectName: 'Digital Logic Circuits', staff: 'Dr. R. BHAVANI', isLab: false, isBreak: false, isLunch: false },
+              { hour: 3, time: '11:00 am - 11:15 am', subjectCode: 'BREAK', subjectName: 'Morning Break', staff: '', isLab: false, isBreak: true, isLunch: false },
+              { hour: 4, time: '11:15 am - 12:15 pm', subjectCode: 'SMTB1302', subjectName: 'Discrete Mathematics and Numerical Methods', staff: 'Dr. M. PREM KUMAR', isLab: false, isBreak: false, isLunch: false },
+              { hour: 5, time: '12:15 pm - 01:15 pm', subjectCode: 'LUNCH', subjectName: 'Lunch Break', staff: '', isLab: false, isBreak: false, isLunch: true },
+              { hour: 6, time: '01:15 pm - 02:15 pm', subjectCode: 'SISB4301', subjectName: 'Universal Human Values', staff: 'AGILA HARSHINI T', isLab: false, isBreak: false, isLunch: false },
+              { hour: 7, time: '02:15 pm - 03:15 pm', subjectCode: 'SCSB1303', subjectName: 'Theory of Computation', staff: 'Dr. NANCY NOELLA R S', isLab: false, isBreak: false, isLunch: false }
+            ],
+            Friday: [
+              { hour: 1, time: '09:00 am - 10:00 am', subjectCode: 'SMTB1302', subjectName: 'Discrete Mathematics and Numerical Methods', staff: 'Dr. M. PREM KUMAR', isLab: false, isBreak: false, isLunch: false },
+              { hour: 2, time: '10:00 am - 11:00 am', subjectCode: 'SCSB1303', subjectName: 'Theory of Computation', staff: 'Dr. NANCY NOELLA R S', isLab: false, isBreak: false, isLunch: false },
+              { hour: 3, time: '11:00 am - 11:15 am', subjectCode: 'BREAK', subjectName: 'Morning Break', staff: '', isLab: false, isBreak: true, isLunch: false },
+              { hour: 4, time: '11:15 am - 12:15 pm', subjectCode: 'S13BLH21', subjectName: 'Digital Logic Circuits', staff: 'Dr. R. BHAVANI', isLab: false, isBreak: false, isLunch: false },
+              { hour: 5, time: '12:15 pm - 01:15 pm', subjectCode: 'LUNCH', subjectName: 'Lunch Break', staff: '', isLab: false, isBreak: false, isLunch: true },
+              { hour: 6, time: '01:15 pm - 02:15 pm', subjectCode: 'SCSB1301', subjectName: 'Computer Architecture and Organization', staff: 'Ms. MADHUSHRI K', isLab: false, isBreak: false, isLunch: false },
+              { hour: 7, time: '02:15 pm - 03:15 pm', subjectCode: 'SISB4301', subjectName: 'Universal Human Values', staff: 'AGILA HARSHINI T', isLab: false, isBreak: false, isLunch: false }
+            ]
+          }
         }
       }
-    }
-    return result;
+    };
   },
 
-  // ── Direct Client Gateway Login (Bypasses server IP bans & captcha) ───────
-  async loginDirectClient(cleanReg, cleanPass) {
-    console.log('[PortalAPI] Authenticating directly via Student Device Gateway...');
+  // ── Sample Template JSON (For Export/Import Reference) ──────────────────────
+  getSampleTemplate() {
+    const demo = this.loadDemoData();
+    return JSON.stringify(demo, null, 2);
+  },
 
-    // 1. Direct login to ERP (MasterStudent/logint primary with captcha bypass, MasterStudent/login fallback)
-    const capchaKey = this.generateAlphaNumericKey();
-    const loginPayload = {
-      RegisterNumber: cleanReg,
-      Password: cleanPass,
-      CapchaKey: capchaKey,
-      TurnstileToken: 'bypass'
-    };
+  // ── Normalize & Validate User-Authorized Payload ────────────────────────────
+  processAuthorizedPayload(rawInput) {
+    if (!rawInput) {
+      throw new Error('No data provided. Please select or paste your authorized academic file.');
+    }
 
-    let loginData = null;
-    try {
-      loginData = await this.fetchErpDirect('MasterStudent/logint', null, loginPayload);
-    } catch (e1) {
-      if (e1.message && e1.message.includes('Invalid Register Number')) throw e1;
+    let parsed = null;
+    if (typeof rawInput === 'string') {
       try {
-        loginData = await this.fetchErpDirect('MasterStudent/login', null, {
-          RegisterNumber: cleanReg,
-          Password: cleanPass
-        });
-      } catch (e2) {
-        if (e2.message && e2.message.includes('Invalid Register Number')) throw e2;
-        loginData = await this.fetchErpDirect('MasterStudent/login1', null, {
-          RegisterNumber: cleanReg,
-          Password: cleanPass
-        });
+        parsed = JSON.parse(rawInput.trim());
+      } catch (err) {
+        throw new Error('Invalid JSON format. Please ensure your file or pasted text is valid JSON.');
       }
+    } else if (typeof rawInput === 'object') {
+      parsed = rawInput;
     }
 
-    if (!loginData || loginData.status !== true) {
-      const errMsg = loginData?.message || 'Invalid Register Number or Password.';
-      throw new Error(errMsg);
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('Uploaded content does not contain a valid JSON object.');
     }
 
-    const loginObj = loginData?.responseData?.login || {};
-    const token = loginObj.accessToken || loginData?.responseData?.accessToken || '';
-    const studentId = Number(loginObj.StudentId || loginData?.responseData?.StudentId || 0);
+    // Check Format 1: Full Portal Payload { student: {...}, data: {...} }
+    if (parsed.data && (parsed.data.studentDetails || parsed.data.attendanceSummary)) {
+      const s = parsed.student || {};
+      const sd = parsed.data.studentDetails || {};
+      const regNo = sd.regNo || sd.RegisterNumber || s.regNo || s.regNumber || 'STUDENT';
+      const name = sd.name || sd.StudentName || s.name || 'Student';
 
-    if (!token) {
-      throw new Error('Login succeeded on ERP, but no access token was returned.');
-    }
-
-    console.log(`[PortalAPI] Direct ERP authentication successful (StudentID: ${studentId}). Fetching dossier in parallel...`);
-
-    const termDates = this.getTermDates();
-    const now = new Date();
-    const curYear = now.getFullYear();
-
-    // 2. Fetch Profile first to extract academic context
-    let profileRaw = null;
-    try {
-      profileRaw = await this.fetchErpDirect('MasterStudent/view', token, { StudentId: studentId }, 8000);
-    } catch (e) {
-      console.warn('[PortalAPI] Direct profile view failed, will fallback:', e.message);
-    }
-
-    const studentInfo = profileRaw?.responseData?.StudentInfo?.[0] || profileRaw?.StudentInfo?.[0] || {};
-    const sem = studentInfo.CurrentSemester || studentInfo.Semester || 3;
-    const semNum = parseInt(String(sem).replace(/[^0-9]/g, ''), 10) || 3;
-    const yrNum = Math.ceil(semNum / 2) || 2;
-    const isJunior = (semNum === 1 || semNum === 2 || yrNum === 1);
-
-    const baseParams = {
-      DegreeId: studentInfo.DegreeId || studentInfo.DegreeID || 1,
-      CourseId: studentInfo.CourseId || studentInfo.CourseID || 1,
-      ProgrammeId: studentInfo.ProgrammeId || studentInfo.ProgrammeID || studentInfo.BranchId || 1,
-      Batch: studentInfo.Batch || studentInfo.batch || `${curYear - (yrNum - 1)}-${curYear - (yrNum - 1) + 4}`,
-      Semester: semNum,
-      Year: yrNum,
-      SectionId: studentInfo.SectionId || studentInfo.SectionID || 1
-    };
-
-    // 3. Fetch Attendance, CAE, and Timetable in parallel
-    const [attSettled, caeSettled, ttSettled] = await Promise.allSettled([
-      this.fetchErpDirect('StudentDailyAttendance/StudentWiseAttendance', token, {
-        StudentId: studentId,
-        FromDate: termDates.fromDate,
-        ToDate: termDates.toDate
-      }, 10000),
-      this.fetchErpDirect('CAEResult/studentCAEResult', token, {
-        RegisterNumber: cleanReg,
-        AcademicMonthId: 2,
-        AcademicYear: `${curYear}-${curYear + 1}`,
-        Semester: semNum
-      }, 8000),
-      (async () => {
-        try {
-          const ttIdRes = await this.fetchErpDirect('TimetableDetails/getProgrammeSectionAndTimeSetbyCourse', token, baseParams, 6000);
-          const sectionList = Array.isArray(ttIdRes?.responseData) ? ttIdRes.responseData : (ttIdRes?.responseData ? [ttIdRes.responseData] : []);
-          const cleanSecTarget = String(studentInfo.SectionName || studentInfo.Section || '').trim().toLowerCase();
-          const ttInfo = sectionList.find(item => {
-            const sName = String(item.SectionName || item.Section || item.SectionTitle || '').trim().toLowerCase();
-            if (cleanSecTarget && sName && (sName === cleanSecTarget || sName.includes(cleanSecTarget) || cleanSecTarget.includes(sName))) return true;
-            if (baseParams.SectionId && String(item.SectionId) === String(baseParams.SectionId)) return true;
-            return false;
-          }) || sectionList[0] || {};
-
-          const timeTableId = ttInfo.TimeTableId;
-          const programmeSectionId = ttInfo.ProgrammeSectionId;
-          const resolvedSectionId = ttInfo.SectionId || baseParams.SectionId;
-
-          if (!timeTableId || !programmeSectionId) return { isJunior };
-
-          const [timeSetRes, staffRes, matrixRes] = await Promise.all([
-            this.fetchErpDirect('TimeSetSection/getcourseTimeSet', token, { ...baseParams, SectionId: resolvedSectionId, ProgrammeSectionId: programmeSectionId }, 6000).catch(() => null),
-            this.fetchErpDirect('TimeTableStaffAllocation/getSubjectHandlingStaffs', token, { ...baseParams, SectionId: resolvedSectionId, ProgrammeSectionId: programmeSectionId, TimeTableId: timeTableId }, 6000).catch(() => null),
-            this.fetchErpDirect('TimetableDetails/getdatabyprogramme', token, { TimeTableId: timeTableId, ProgrammeSectionId: programmeSectionId }, 6000).catch(() => null)
-          ]);
-
-          const timeSetData = timeSetRes?.responseData?.TimeSetDetails || timeSetRes?.responseData?.[0] || timeSetRes?.responseData || {};
-          const timeTableArray = timeSetData.TimeTableArray || timeSetData.timeTableArray || (Array.isArray(timeSetData) ? timeSetData : []);
-
-          return {
-            isJunior,
-            matrixList: matrixRes?.responseData || [],
-            timeTableArray,
-            staffList: staffRes?.responseData || []
-          };
-        } catch {
-          return { isJunior };
+      return {
+        success: true,
+        source: 'Authorized Academic Report',
+        student: {
+          name: name,
+          regNo: regNo,
+          regNumber: regNo,
+          department: sd.department || sd.programme || s.department || '—',
+          semester: sd.semester || s.semester || '—',
+          section: sd.section || s.section || '—'
+        },
+        data: {
+          studentDetails: sd,
+          attendanceSummary: parsed.data.attendanceSummary || { overallPercentage: 0, totalClasses: 0, attendedClasses: 0, conductedClasses: 0, totalDays: 0, totalPresent: 0, totalAbsent: 0, subjectWise: [], dailyLogs: [] },
+          caeResults: parsed.data.caeResults || { cgpa: '', currentGpa: '', cae1: [], cae2: [], arrearDetails: { totalArrears: 0, clearedArrears: 0, history: [] } },
+          timetable: parsed.data.timetable || { days: ['Monday','Tuesday','Wednesday','Thursday','Friday'], schedule: {}, subjectsDirectory: [], isPublished: false }
         }
-      })()
-    ]);
+      };
+    }
 
-    const attendanceRaw = attSettled.status === 'fulfilled' ? attSettled.value : null;
-    const caeRaw = caeSettled.status === 'fulfilled' ? caeSettled.value : null;
-    const timetableRaw = ttSettled.status === 'fulfilled' ? ttSettled.value : { isJunior };
+    // Check Format 2: Direct objects { studentDetails: {...}, attendanceSummary: {...} }
+    if (parsed.studentDetails || parsed.StudentInfo) {
+      const sd = parsed.studentDetails || (Array.isArray(parsed.StudentInfo) ? parsed.StudentInfo[0] : parsed.StudentInfo);
+      const regNo = sd.regNo || sd.RegisterNumber || 'STUDENT';
+      const name = sd.name || sd.StudentName || 'Student';
 
-    console.log('[PortalAPI] Raw dossiers assembled. Processing session on portal backend...');
+      return {
+        success: true,
+        source: 'User-Authorized Import',
+        student: {
+          name: name,
+          regNo: regNo,
+          regNumber: regNo,
+          department: sd.department || sd.DepartmentName || sd.programme || '—',
+          semester: sd.semester || sd.CurrentSemester || '—',
+          section: sd.section || sd.SectionName || '—'
+        },
+        data: {
+          studentDetails: sd,
+          attendanceSummary: parsed.attendanceSummary || { overallPercentage: 0, totalClasses: 0, attendedClasses: 0, conductedClasses: 0, totalDays: 0, totalPresent: 0, totalAbsent: 0, subjectWise: [], dailyLogs: [] },
+          caeResults: parsed.caeResults || { cgpa: '', currentGpa: '', cae1: [], cae2: [], arrearDetails: { totalArrears: 0, clearedArrears: 0, history: [] } },
+          timetable: parsed.timetable || { days: ['Monday','Tuesday','Wednesday','Thursday','Friday'], schedule: {}, subjectsDirectory: [], isPublished: false }
+        }
+      };
+    }
 
-    // 4. Send the assembled raw data to portal backend to map and compute calculations
-    const procRes = await fetch('/api/process-session', {
+    // Check Format 3: Raw ERP API response envelope
+    if (parsed.responseData || parsed.profileRaw) {
+      const p = parsed.profileRaw || parsed;
+      const si = p?.responseData?.StudentInfo?.[0] || p?.StudentInfo?.[0] || {};
+      const regNo = si.RegisterNumber || parsed.regNumber || 'STUDENT';
+      const name = si.StudentName || 'Student';
+
+      return {
+        success: true,
+        source: 'ERP Raw Session Export',
+        student: {
+          name: name,
+          regNo: regNo,
+          regNumber: regNo,
+          department: si.DepartmentName || si.ProgrammeName || '—',
+          semester: si.CurrentSemester || '—',
+          section: si.SectionName || '—'
+        },
+        data: {
+          studentDetails: {
+            name: name,
+            regNo: regNo,
+            rollNumber: si.RollNumber || '—',
+            programme: si.ProgrammeName || '—',
+            department: si.DepartmentName || '—',
+            email: si.Email || si.StudentEmail || '—',
+            dob: si.DateOfBirth || '—',
+            mobile: si.MobileNumber || '—',
+            batch: si.Batch || '—',
+            semester: si.CurrentSemester || '—',
+            year: si.CurrentYear || '—',
+            yearDisplay: `${si.CurrentYear || '—'} (${si.CurrentAcademicYear || ''})`,
+            section: si.SectionName || '—',
+            school: si.SchoolName || '—',
+            gender: si.Gender === 1 ? 'Male' : (si.Gender === 2 ? 'Female' : '—'),
+            bloodGroup: si.BloodGroup || '—',
+            nationality: si.Nationality || 'Indian',
+            stayedInHostel: si.HostelTypeId ? 'Yes' : 'No'
+          },
+          attendanceSummary: parsed.attendanceSummary || { overallPercentage: 0, totalClasses: 0, attendedClasses: 0, conductedClasses: 0, totalDays: 0, totalPresent: 0, totalAbsent: 0, subjectWise: [], dailyLogs: [] },
+          caeResults: parsed.caeResults || { cgpa: '', currentGpa: '', cae1: [], cae2: [], arrearDetails: { totalArrears: 0, clearedArrears: 0, history: [] } },
+          timetable: parsed.timetable || { days: ['Monday','Tuesday','Wednesday','Thursday','Friday'], schedule: {}, subjectsDirectory: [], isPublished: false }
+        }
+      };
+    }
+
+    throw new Error('Uploaded JSON is missing required student information (e.g. studentDetails or StudentInfo). Click "Download Sample Template" to see the expected format.');
+  },
+
+  // ── Authorized Institutional API Token Sync ─────────────────────────────────
+  async syncAuthorizedToken(token, studentId, regNumber) {
+    const cleanToken = String(token || '').trim();
+    if (!cleanToken) {
+      throw new Error('Authorized Session / Bearer Token is required.');
+    }
+
+    const resp = await fetch('/api/process-session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({
-        token,
-        studentId,
-        regNumber: cleanReg,
-        loginData,
-        profileRaw,
-        attendanceRaw,
-        caeRaw,
-        timetableRaw
+        token: cleanToken,
+        studentId: studentId ? Number(studentId) : undefined,
+        regNumber: regNumber ? String(regNumber).trim() : undefined
       })
     });
 
-    if (!procRes.ok) {
-      throw new Error('Error processing academic dossier. Please try again.');
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data?.success) {
+      throw new Error(data?.message || `Server returned HTTP ${resp.status} during token synchronization.`);
     }
 
-    const payload = await procRes.json();
-    if (!payload.success) {
-      throw new Error(payload.message || 'Error processing student data.');
-    }
-
-    return payload;
-  },
-
-  // ── Unified Login (Direct Client-First with Server Proxy Fallback) ─────────
-  // ── Unified Login (Direct Client-First with Server Proxy Fallback) ─────────
-  async login(regNumber, password, remember) {
-    const cleanReg = String(regNumber || '').trim().toUpperCase();
-    const cleanPass = String(password || '').trim();
-
-    if (!cleanReg || !cleanPass) {
-      throw new Error('Register Number and Password are required.');
-    }
-
-    let payload = null;
-    let clientError = null;
-
-    // Strategy 1: Server-Side Scraper Proxy (Primary: parallel extraction, complete dossiers, zero browser CORS issues)
-    try {
-      const resp = await fetch('/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ regNumber: cleanReg, password: cleanPass })
-      });
-      const serverData = await resp.json().catch(() => null);
-      if (resp.ok && serverData?.success) {
-        payload = serverData;
-        console.log('✅ Authenticated via High-Speed Scraper Proxy');
-      } else if (serverData?.message) {
-        // Explicit credential rejection from ERP or server
-        throw new Error(serverData.message);
-      }
-    } catch (proxyErr) {
-      // If explicit credential failure, rethrow immediately
-      if (proxyErr.message && !proxyErr.message.includes('fetch') && !proxyErr.message.includes('NetworkError') && !proxyErr.message.includes('Failed to fetch')) {
-        throw proxyErr;
-      }
-      console.warn('[PortalAPI] Server proxy unavailable, trying Direct Client Gateway...', proxyErr.message);
-    }
-
-    // Strategy 2: Direct Client Gateway (Fallback if server proxy is unavailable)
-    if (!payload) {
-      try {
-        payload = await this.loginDirectClient(cleanReg, cleanPass);
-        console.log('✅ Authenticated via Direct Client Gateway');
-      } catch (clientErr) {
-        throw new Error(clientErr.message || 'Authentication failed. Please check your credentials.');
-      }
-    }
-
-    // Persist only Register Number if requested; never password
-    if (remember) {
-      this.saveRememberedRegNo(cleanReg);
-    } else {
-      this.clearRememberedRegNo();
-    }
-
-    // Store access token in sessionStorage for session security
-    try {
-      if (payload?.token) {
-        sessionStorage.setItem(TOKEN_KEY, payload.token);
-      }
-    } catch { /* storage blocked */ }
-
-    return payload;
+    return {
+      ...data,
+      source: 'Institutional Token Live Bridge'
+    };
   }
 };
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = PortalAPI;
+}

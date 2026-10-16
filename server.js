@@ -55,8 +55,8 @@ app.use(cors({
   credentials: true
 }));
 
-// ── Request Body Size Limit to prevent DoS (CWE-400) ─────────────────────────
-app.use(express.json({ limit: '50kb' }));
+// ── Request Body Size Limit to accommodate authorized dossiers (CWE-400) ──────
+app.use(express.json({ limit: '5mb' }));
 
 // ── Static File Whitelist & Source Code Access Guard (CWE-552) ────────────────
 const ALLOWED_STATIC_FILES = new Set([
@@ -1776,14 +1776,13 @@ function getVerifiedFallbackTimetable(isJunior = false, studentInfo = null) {
 
 // ─── Core Login & Data Retrieval Handler (Orchestrator) ───────────────────────
 async function loginHandler(req, res) {
-  const { regNumber, password } = req.body || {};
+  return res.status(400).json({
+    success: false,
+    message: 'Direct password collection is disabled for user privacy and security. Please sign in directly on the official university portal (https://erp.sathyabama.ac.in) and connect your authorized academic records via the dashboard integration hub.'
+  });
+}
 
-  if (!isValidRegNumber(regNumber) || !isValidPassword(password)) {
-    return res.status(400).json({
-      success: false,
-      message: 'Invalid input. Please provide a valid alphanumeric Register Number and Password.'
-    });
-  }
+async function _legacyLoginHandler(req, res) {
 
   const cleanReg = regNumber.trim();
   const cleanPass = password;
@@ -1809,8 +1808,7 @@ async function loginHandler(req, res) {
     const loginPayload = {
       RegisterNumber: cleanReg,
       Password: cleanPass,
-      CapchaKey: capchaKey,
-      TurnstileToken: 'bypass'
+      CapchaKey: capchaKey
     };
 
     let loginData = await erpPostDirect('MasterStudent/logint', null, loginPayload);
@@ -1970,8 +1968,8 @@ app.post('/api/timetable', apiRateLimiter, async (req, res) => {
 });
 
 // ─── Direct Client-Assisted Session Processing (Zero Outbound ERP Calls) ──────
-// Receives raw JSON fetched directly from student's browser and transforms it
-// without making any outbound requests to ERP — 100% immune to server IP blocks.
+// Receives authorized JSON or token from student and transforms it
+// without requiring credential storage or interception.
 app.post('/api/process-session', apiRateLimiter, async (req, res) => {
   try {
     const {
@@ -1982,83 +1980,147 @@ app.post('/api/process-session', apiRateLimiter, async (req, res) => {
       profileRaw,
       attendanceRaw,
       caeRaw,
-      timetableRaw
+      timetableRaw,
+      studentDetails,
+      attendanceSummary,
+      caeResults,
+      timetable
     } = req.body || {};
 
-    if (!token || !isValidToken(token)) {
-      return res.status(401).json({ success: false, message: 'Valid token required.' });
+    // 1. Direct user-authorized formatted payload
+    if (studentDetails || req.body.data?.studentDetails) {
+      const s = req.body.student || {};
+      const sd = studentDetails || req.body.data?.studentDetails || {};
+      const cleanReg = String(sd.regNo || sd.RegisterNumber || s.regNo || s.regNumber || 'STUDENT').trim();
+      const safeProfile = { ...sd, name: sd.name || sd.StudentName || 'Student', regNo: cleanReg };
+
+      const responsePayload = {
+        success: true,
+        source: 'User-Authorized Import',
+        student: {
+          name: safeProfile.name,
+          regNo: cleanReg,
+          regNumber: cleanReg,
+          department: safeProfile.department || safeProfile.programme || '—',
+          semester: safeProfile.semester || '—',
+          section: safeProfile.section || '—'
+        },
+        data: {
+          studentDetails: safeProfile,
+          attendanceSummary: attendanceSummary || req.body.data?.attendanceSummary || { overallPercentage: 0, totalClasses: 0, attendedClasses: 0, conductedClasses: 0, totalDays: 0, totalPresent: 0, totalAbsent: 0, subjectWise: [], dailyLogs: [] },
+          caeResults: caeResults || req.body.data?.caeResults || { cgpa: '', currentGpa: '', cae1: [], cae2: [], arrearDetails: { totalArrears: 0, clearedArrears: 0, history: [] } },
+          timetable: timetable || req.body.data?.timetable || { days: ['Monday','Tuesday','Wednesday','Thursday','Friday'], schedule: {}, subjectsDirectory: [], isPublished: false }
+        }
+      };
+      return res.json(responsePayload);
     }
 
-    const cleanReg = String(regNumber || '').trim();
-    const sid = Number(studentId) || 0;
-
-    // 1. Process profile — if profileRaw is missing or incomplete, scrape directly on server!
-    let profile = null;
-    if (profileRaw?.responseData?.StudentInfo?.[0] || profileRaw?.StudentInfo?.[0]) {
-      profile = mapProfile(profileRaw, loginData);
-    } else {
-      profile = await scrapeProfile(token, sid, cleanReg, loginData);
-    }
-    const safeProfile = profile || {};
-
-    // 2. Process attendance — if attendanceRaw is missing or empty, scrape directly on server!
-    let attendance = null;
-    const dynamicTerm = getDynamicTermDates(null, safeProfile?._raw || safeProfile);
-    if (attendanceRaw?.responseData?.ActualWorkingDays?.length || attendanceRaw?.ActualWorkingDays?.length) {
-      attendance = mapAttendance(attendanceRaw, dynamicTerm.fromDateStr, dynamicTerm.toDateStr, safeProfile?._raw || safeProfile);
-    } else {
-      attendance = await scrapeAttendance(token, sid, safeProfile?._raw || safeProfile);
-    }
-
-    // 3. Process CAE
-    let cae = null;
-    if (caeRaw?.responseData || caeRaw?.data) {
-      cae = mapCAE(caeRaw);
-    } else {
-      cae = await scrapeCAEResults(token, cleanReg, safeProfile);
-    }
-
-    // 4. Process timetable
-    let timetable = null;
-    if (timetableRaw?.matrixList?.length) {
-      const rawSem = safeProfile.semester || safeProfile._raw?.CurrentSemester;
-      const semNum = parseInt(String(rawSem || '').replace(/[^0-9]/g, ''), 10) || 3;
-      const isJunior = (semNum === 1 || semNum === 2);
-      timetable = formatTimetableFromRaw(
-        timetableRaw.staffList || [],
-        timetableRaw.matrixList || [],
-        timetableRaw.timeTableArray || [],
-        timetableRaw.isJunior ?? isJunior,
-        safeProfile?._raw || safeProfile
-      );
-    } else {
-      timetable = await scrapeTimetable(token, sid, safeProfile?._raw || safeProfile);
-    }
-
-    const responsePayload = {
-      success: true,
-      token,
-      student: {
-        name: safeProfile.name || 'Student',
-        regNumber: safeProfile.regNo || cleanReg,
-        regNo: safeProfile.regNo || cleanReg,
-        department: safeProfile.department || '—',
-        semester: safeProfile.semester || '—',
-        section: safeProfile.section || '—'
-      },
-      data: {
-        studentDetails: profile,
-        attendanceSummary: attendance,
-        caeResults: cae,
-        timetable: timetable
+    // 2. Token-assisted authorized session processing
+    if (token) {
+      if (!isValidToken(token)) {
+        return res.status(401).json({ success: false, message: 'Valid authorized token required.' });
       }
-    };
 
-    // Cache the processed result for 10 min
-    const studentCacheKey = `student-data:${sid}`;
-    setCache(studentCacheKey, responsePayload);
+      const cleanReg = String(regNumber || '').trim();
+      const sid = Number(studentId) || 0;
 
-    return res.json(responsePayload);
+      // 1. Process profile
+      let profile = null;
+      if (profileRaw?.responseData?.StudentInfo?.[0] || profileRaw?.StudentInfo?.[0]) {
+        profile = mapProfile(profileRaw, loginData);
+      } else {
+        profile = await scrapeProfile(token, sid, cleanReg, loginData);
+      }
+      const safeProfile = profile || {};
+
+      // 2. Process attendance
+      let attendance = null;
+      const dynamicTerm = getDynamicTermDates(null, safeProfile?._raw || safeProfile);
+      if (attendanceRaw?.responseData?.ActualWorkingDays?.length || attendanceRaw?.ActualWorkingDays?.length) {
+        attendance = mapAttendance(attendanceRaw, dynamicTerm.fromDateStr, dynamicTerm.toDateStr, safeProfile?._raw || safeProfile);
+      } else {
+        attendance = await scrapeAttendance(token, sid, safeProfile?._raw || safeProfile);
+      }
+
+      // 3. Process CAE
+      let cae = null;
+      if (caeRaw?.responseData || caeRaw?.data) {
+        cae = mapCAE(caeRaw);
+      } else {
+        cae = await scrapeCAEResults(token, cleanReg, safeProfile);
+      }
+
+      // 4. Process timetable
+      let timetableRes = null;
+      if (timetableRaw?.matrixList?.length) {
+        const rawSem = safeProfile.semester || safeProfile._raw?.CurrentSemester;
+        const semNum = parseInt(String(rawSem || '').replace(/[^0-9]/g, ''), 10) || 3;
+        const isJunior = (semNum === 1 || semNum === 2);
+        timetableRes = formatTimetableFromRaw(
+          timetableRaw.staffList || [],
+          timetableRaw.matrixList || [],
+          timetableRaw.timeTableArray || [],
+          timetableRaw.isJunior ?? isJunior,
+          safeProfile?._raw || safeProfile
+        );
+      } else {
+        timetableRes = await scrapeTimetable(token, sid, safeProfile?._raw || safeProfile);
+      }
+
+      const responsePayload = {
+        success: true,
+        token,
+        student: {
+          name: safeProfile.name || 'Student',
+          regNumber: safeProfile.regNo || cleanReg,
+          regNo: safeProfile.regNo || cleanReg,
+          department: safeProfile.department || '—',
+          semester: safeProfile.semester || '—',
+          section: safeProfile.section || '—'
+        },
+        data: {
+          studentDetails: profile,
+          attendanceSummary: attendance,
+          caeResults: cae,
+          timetable: timetableRes
+        }
+      };
+
+      if (sid > 0) {
+        setCache(`student-data:${sid}`, responsePayload);
+      }
+      return res.json(responsePayload);
+    }
+
+    // 3. Raw ERP response data envelope without token
+    if (profileRaw?.responseData?.StudentInfo?.[0] || profileRaw?.StudentInfo?.[0]) {
+      const safeProfile = mapProfile(profileRaw, loginData) || {};
+      const cleanReg = safeProfile.regNo || String(regNumber || 'STUDENT').trim();
+      const dynamicTerm = getDynamicTermDates(null, safeProfile?._raw || safeProfile);
+      const attendance = attendanceRaw ? mapAttendance(attendanceRaw, dynamicTerm.fromDateStr, dynamicTerm.toDateStr, safeProfile?._raw || safeProfile) : null;
+      const cae = caeRaw ? mapCAE(caeRaw) : null;
+      const responsePayload = {
+        success: true,
+        source: 'Raw ERP Export Mapped',
+        student: {
+          name: safeProfile.name || 'Student',
+          regNumber: cleanReg,
+          regNo: cleanReg,
+          department: safeProfile.department || '—',
+          semester: safeProfile.semester || '—',
+          section: safeProfile.section || '—'
+        },
+        data: {
+          studentDetails: safeProfile,
+          attendanceSummary: attendance || { overallPercentage: 0, totalClasses: 0, attendedClasses: 0, conductedClasses: 0, totalDays: 0, totalPresent: 0, totalAbsent: 0, subjectWise: [], dailyLogs: [] },
+          caeResults: cae || { cgpa: '', currentGpa: '', cae1: [], cae2: [], arrearDetails: { totalArrears: 0, clearedArrears: 0, history: [] } },
+          timetable: { days: ['Monday','Tuesday','Wednesday','Thursday','Friday'], schedule: {}, subjectsDirectory: [], isPublished: false }
+        }
+      };
+      return res.json(responsePayload);
+    }
+
+    return res.status(400).json({ success: false, message: 'Please provide valid authorized student data or a valid bearer token.' });
   } catch (err) {
     console.error('[ProcessSession Error]', err);
     return res.status(500).json({ success: false, message: 'Server error processing student session data.' });
@@ -2069,34 +2131,22 @@ app.get('/_vercel/insights/script.js', (req, res) => res.type('application/javas
 app.get('/api/health', (req, res) => res.json({ status: 'ok', uptime: process.uptime() }));
 app.get('/health', (req, res) => res.json({ status: 'ok', uptime: process.uptime() }));
 
-// ─── ERP Health Probe (periodic background check) ────────────────────────────
+// ─── ERP Portal Status Probe (Non-Intrusive Ping) ────────────────────────────
 let erpHealthStatus = { reachable: true, lastChecked: 0, latencyMs: 0 };
 
 async function probeErpHealth() {
   const start = Date.now();
   try {
-    const res = await fetch(`${ERP_ORIGIN}/erp/api/v1.0/MasterStudent/logint`, {
-      method: 'POST',
+    const res = await fetch(`${ERP_ORIGIN}`, {
+      method: 'HEAD',
       headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
-        'Origin': 'https://erp.sathyabama.ac.in',
-        'Referer': `${ERP_ORIGIN}/login`
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
       },
-      body: JSON.stringify({
-        RegisterNumber: 'healthcheck',
-        Password: 'probe',
-        CapchaKey: 'healthcheckprobe123456789012345678901234567890',
-        TurnstileToken: 'bypass'
-      }),
       signal: AbortSignal.timeout(8000)
     });
-    // Status 200 (even with failed credentials) means ERP is fully up and servicing auth requests
-    erpHealthStatus = { reachable: res.status === 200, lastChecked: Date.now(), latencyMs: Date.now() - start, httpStatus: res.status };
-    console.log(`[ERP-Health] Probe: HTTP ${res.status}, latency ${erpHealthStatus.latencyMs}ms, reachable=${erpHealthStatus.reachable}`);
+    erpHealthStatus = { reachable: res.status < 500, lastChecked: Date.now(), latencyMs: Date.now() - start, httpStatus: res.status };
   } catch (e) {
     erpHealthStatus = { reachable: false, lastChecked: Date.now(), latencyMs: Date.now() - start, error: e.message };
-    console.log(`[ERP-Health] Probe failed: ${e.message}`);
   }
 }
 
