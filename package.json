@@ -5,7 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "build:css": "tailwindcss -i tailwind-input.css -o styles.css --minify"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
@@ -13,7 +14,8 @@
     "express": "^4.19.2"
   },
   "devDependencies": {
-    "@types/node": "^26.4.1"
+    "@types/node": "^26.4.1",
+    "tailwindcss": "^3.4.19"
   },
   "overrides": {
     "qs": "^6.16.0"

@@ -68,7 +68,8 @@ const ALLOWED_STATIC_FILES = new Set([
   'favicon.ico',
   'favicon.png',
   'manifest.json',
-  'sw.js'
+  'sw.js',
+  'fonts/material-symbols-outlined.woff2'
 ]);
 
 // Block access to sensitive files, source code, and hidden dotfiles
@@ -82,8 +83,8 @@ app.use((req, res, next) => {
   }
 
   // Check if static file is in allowed whitelist (aggressive edge caching for zero server toll on Vercel)
-  if (ALLOWED_STATIC_FILES.has(reqPath)) {
-    res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+  if (ALLOWED_STATIC_FILES.has(reqPath) || reqPath.startsWith('fonts/')) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     return res.sendFile(path.join(__dirname, reqPath));
   }
 

@@ -29,11 +29,12 @@
       head.appendChild(fontLink);
     }
 
-    if (!document.getElementById('sathy-tailwind')) {
-      const twScript = document.createElement('script');
-      twScript.id = 'sathy-tailwind';
-      twScript.src = 'https://cdn.tailwindcss.com';
-      head.appendChild(twScript);
+    if (!document.getElementById('sathy-styles')) {
+      const styleLink = document.createElement('link');
+      styleLink.id = 'sathy-styles';
+      styleLink.rel = 'stylesheet';
+      styleLink.href = 'https://sathyabama-student-portal.vercel.app/styles.css';
+      head.appendChild(styleLink);
     }
   }
   injectDependencies();

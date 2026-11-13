@@ -12,7 +12,7 @@
   let isModernVisible = true;
   let currentToken = null;
 
-  // 1. Inject Fonts and Tailwind CSS
+  // 1. Inject Fonts and In-Page Interceptor
   function injectDependencies() {
     const head = document.head || document.documentElement;
 
@@ -23,14 +23,6 @@
       fontLink.rel = 'stylesheet';
       fontLink.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=swap';
       head.appendChild(fontLink);
-    }
-
-    // Tailwind CSS Play CDN
-    if (!document.getElementById('sathy-tailwind')) {
-      const twScript = document.createElement('script');
-      twScript.id = 'sathy-tailwind';
-      twScript.src = 'https://cdn.tailwindcss.com';
-      head.appendChild(twScript);
     }
 
     // Injected in-page auth interceptor
