@@ -262,49 +262,61 @@
 
       <div class="space-y-3 text-xs">
         <!-- Step 1 -->
-        <div class="p-3 rounded-xl bg-white/5 border border-white/10 space-y-1.5">
+        <div class="p-3.5 rounded-xl bg-white/5 border border-white/10 space-y-2">
           <div class="font-semibold text-white flex items-center gap-2">
             <span class="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[11px] font-bold">1</span>
             <span>Log in on the Official College Portal</span>
           </div>
-          <p class="text-gray-400 text-[11px] pl-7">
-            Open official ERP, enter your password, and solve Turnstile naturally as a human.
+          <p class="text-gray-400 text-[11px] pl-7 leading-relaxed">
+            Open the official university ERP, enter your password, and solve Cloudflare Turnstile normally as a human.
           </p>
-          <div class="pl-7 pt-1">
-            <a href="https://erp.sathyabama.ac.in" target="_blank" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs">
+          <div class="pl-7 pt-0.5">
+            <a href="https://erp.sathyabama.ac.in" target="_blank" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs transition-colors">
               <span class="material-symbols-outlined text-sm">open_in_new</span>
               <span>Open https://erp.sathyabama.ac.in</span>
             </a>
           </div>
         </div>
 
-        <!-- Step 2 -->
-        <div class="p-3 rounded-xl bg-white/5 border border-white/10 space-y-1.5">
+        <!-- Step 2: 1-Click Launchpad -->
+        <div class="p-3.5 rounded-xl bg-white/5 border border-white/10 space-y-2">
           <div class="font-semibold text-white flex items-center gap-2">
             <span class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[11px] font-bold">2</span>
-            <span>Use the 1-Click Launch Bookmarklet</span>
+            <span>1-Click Launchpad (Zero Server Load on Vercel)</span>
           </div>
-          <p class="text-gray-400 text-[11px] pl-7">
-            Drag this bookmarklet to your bookmarks bar. Click it anytime you are logged into official ERP:
+          <p class="text-gray-400 text-[11px] pl-7 leading-relaxed">
+            Drag this bookmarklet to your bookmarks bar. Click it anytime while on official ERP to instantly open your modern portal:
           </p>
-          <div class="pl-7 pt-1">
-            <a href="javascript:(function(){var t=sessionStorage.getItem('sathy_access_token')||sessionStorage.getItem('accessToken')||sessionStorage.getItem('token')||localStorage.getItem('sathy_access_token')||localStorage.getItem('accessToken')||localStorage.getItem('token')||'';if(!t){for(var i=0;i<sessionStorage.length;i++){var k=sessionStorage.key(i);var v=sessionStorage.getItem(k);if(v&&v.indexOf('accessToken')!==-1){try{var p=JSON.parse(v);t=p.accessToken||p?.responseData?.accessToken||p?.responseData?.login?.accessToken;}catch(e){}}}}if(!t){alert('Please log into Sathyabama ERP first before clicking this bookmarklet.');return;}window.open(window.location.origin+'/#token='+encodeURIComponent(t),'_blank');})();"
-               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs border border-emerald-400/30 cursor-grab active:cursor-grabbing">
+          <div class="pl-7 pt-0.5 flex flex-wrap items-center gap-2">
+            <a id="bookmarkletLink" href="#"
+               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-semibold text-xs border border-emerald-400/30 cursor-grab active:cursor-grabbing transition-all shadow-lg shadow-emerald-600/20">
               <span class="material-symbols-outlined text-sm">bookmark</span>
-              <span>⚡ Drag to Bookmarks: Launch Modern Portal</span>
+              <span>⚡ Drag: Launch Modern Portal</span>
             </a>
+            <button type="button" onclick="copyBookmarkletToClipboard()"
+                    class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-gray-300 hover:text-white text-xs border border-white/10 transition-colors">
+              Copy Code
+            </button>
           </div>
         </div>
 
-        <!-- Step 3: Browser Extension -->
-        <div class="p-3 rounded-xl bg-white/5 border border-white/10 space-y-1.5">
+        <!-- Step 3: Direct Token Paste -->
+        <div class="p-3.5 rounded-xl bg-white/5 border border-white/10 space-y-2">
           <div class="font-semibold text-white flex items-center gap-2">
             <span class="w-5 h-5 rounded-full bg-purple-600 text-white flex items-center justify-center text-[11px] font-bold">3</span>
-            <span>Or Install the Chrome Extension</span>
+            <span>Or Quick Connect with Access-Token</span>
           </div>
-          <p class="text-gray-400 text-[11px] pl-7">
-            Load the included <code class="text-blue-300">extension</code> folder into Chrome (<code class="text-gray-300">chrome://extensions</code>). The modern portal will open up automatically right inside erp.sathyabama.ac.in forever!
+          <p class="text-gray-400 text-[11px] pl-7 leading-relaxed">
+            Paste your active session token directly from ERP localStorage:
           </p>
+          <div class="pl-7 pt-0.5 flex items-center gap-2">
+            <input type="text" id="manualTokenInput" placeholder="Paste Access-Token here..."
+                   class="flex-1 bg-black/40 border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 font-mono" />
+            <button type="button" onclick="connectManualToken()"
+                    class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold transition-colors">
+              Connect
+            </button>
+          </div>
         </div>
       </div>
 

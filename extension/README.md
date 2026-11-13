@@ -27,3 +27,4 @@ A native-grade, indestructible client enhancement for **Sathyabama Institute of 
 1. Install **Kiwi Browser** from the Google Play Store (supports Chrome extensions on Android).
 2. Open `kiwi://extensions`, enable **Developer mode**, and tap **"+ (from .zip / crx / user.js)"** to select the extension folder or zip.
 3. Log in to `https://erp.sathyabama.ac.in` to enjoy the full touch-optimized native mobile layout!
+

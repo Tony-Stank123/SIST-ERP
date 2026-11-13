@@ -7,8 +7,41 @@ let appState = { user: null, data: null, activeTab: 'profile', timetableDay: nul
 
 document.addEventListener('DOMContentLoaded', () => {
   initWebThreads();
+  initBookmarkletHelper();
 
-  // ── Auto-Login from Official ERP via Hash (#token=...&sid=...&reg=...) ──────
+  // ── 1. Restore Cached Session on Refresh (Zero Serverless Invocations on Vercel) ──
+  try {
+    const cachedSession = sessionStorage.getItem('sathy_cached_payload');
+    if (cachedSession) {
+      const parsed = JSON.parse(cachedSession);
+      if (parsed && parsed.student && parsed.data) {
+        console.log('⚡ Restoring cached academic session from memory (0ms server latency)');
+        appState.user = parsed.student;
+        appState.data = parsed.data;
+        document.getElementById('loginSection').classList.add('hidden');
+        document.getElementById('dashboardSection').classList.remove('hidden');
+        document.getElementById('mobileBottomNav')?.classList.remove('hidden');
+        document.body.classList.add('dashboard-active');
+        renderHeader();
+        setTab('profile');
+        return;
+      }
+    }
+  } catch (_) {}
+
+  // ── 2. Direct Cross-Tab Web Bridge via window.name (Zero Vercel Function Calls) ──
+  try {
+    if (window.name && window.name.includes('"profileRaw"')) {
+      const bridgePayload = JSON.parse(window.name);
+      if (bridgePayload && bridgePayload.token) {
+        window.name = ''; // Purge payload from window name
+        executeBridgeLogin(bridgePayload);
+        return;
+      }
+    }
+  } catch (_) {}
+
+  // ── 3. Auto-Login from Official ERP via Hash (#token=...&sid=...&reg=...) ──────
   if (window.location.hash && window.location.hash.length > 5) {
     try {
       const hashParams = new URLSearchParams(window.location.hash.substring(1));
@@ -465,6 +498,10 @@ async function executeSessionLogin(token, studentId = null, regNumber = null) {
     appState.calendarMonth = null;
     appState.calendarYear = null;
 
+    try {
+      sessionStorage.setItem('sathy_cached_payload', JSON.stringify(result));
+    } catch (_) {}
+
     document.getElementById('loginSection').classList.add('hidden');
     document.getElementById('dashboardSection').classList.remove('hidden');
     document.getElementById('mobileBottomNav')?.classList.remove('hidden');
@@ -483,18 +520,107 @@ async function executeSessionLogin(token, studentId = null, regNumber = null) {
   }
 }
 
+// ── Ultra-Fast Client Bridge Login (Zero Function Invocations on Vercel) ─────
+async function executeBridgeLogin(bridgePayload) {
+  const btn = document.getElementById('submitBtn');
+  const status = document.getElementById('statusMessage');
+  if (status) status.className = 'hidden';
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></span><span>Processing student dossier...</span>`;
+  }
+
+  appState.user = null;
+  appState.data = null;
+  appState.calendarMonth = null;
+  appState.calendarYear = null;
+
+  try {
+    let result = null;
+    if (typeof ERPProcessor !== 'undefined' && typeof ERPProcessor.processRawDossiers === 'function') {
+      result = ERPProcessor.processRawDossiers(bridgePayload);
+      console.log('⚡ Dossier reconstructed locally in browser engine (0ms server latency, zero Vercel toll)');
+    } else {
+      result = await PortalAPI.processDossierPayload(bridgePayload);
+    }
+
+    appState.user = result.student;
+    appState.data = result.data;
+    appState.calendarMonth = null;
+    appState.calendarYear = null;
+
+    try {
+      if (bridgePayload.token) sessionStorage.setItem('sathy_access_token', bridgePayload.token);
+      sessionStorage.setItem('sathy_cached_payload', JSON.stringify(result));
+    } catch (_) {}
+
+    document.getElementById('loginSection').classList.add('hidden');
+    document.getElementById('dashboardSection').classList.remove('hidden');
+    document.getElementById('mobileBottomNav')?.classList.remove('hidden');
+    document.body.classList.add('dashboard-active');
+    renderHeader();
+    setTab('profile');
+  } catch (err) {
+    if (status) {
+      showStatus(status, 'error', 'Error rendering student records: ' + (err.message || 'Try logging in again.'));
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<span class="material-symbols-outlined text-lg">login</span><span>Sign In to Dashboard</span>`;
+    }
+  }
+}
+
+// ── Dynamic Bookmarklet Launcher Generator ──────────────────────────────────
+function getBookmarkletCode() {
+  const targetOrigin = window.location.origin;
+  return `javascript:(async function(){try{var t=localStorage.getItem('Access-Token')||sessionStorage.getItem('Access-Token')||'';if(!t){for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.toLowerCase().includes('token')){var v=localStorage.getItem(k);if(v&&v.length>20&&!v.startsWith('{'))t=v;}}}if(!t){alert('Please log into Sathyabama ERP first before clicking this bookmarklet.');return;}var ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;background:rgba(15,19,28,0.92);z-index:9999999;display:flex;align-items:center;justify-content:center;color:#fff;font-family:sans-serif;font-size:15px;';ov.innerHTML='<div style="text-align:center"><div style="width:36px;height:36px;border:3px solid #3b82f6;border-top-color:transparent;border-radius:50%;animation:s 0.8s linear infinite;margin:0 auto 12px"></div>Launching Modern Portal...</div><style>@keyframes s{to{transform:rotate(360deg)}}</style>';document.body.appendChild(ov);var now=new Date(),curYear=now.getFullYear(),curMonth=now.getMonth()+1;var termDates=curMonth>=6?{from:curYear+'-06-01',to:curYear+'-12-31'}:{from:curYear+'-01-01',to:curYear+'-06-30'};var h={'Content-Type':'application/json','Authorization':'Bearer '+t,'ERP-API-KEY':'ggd252agagagag362'};var post=function(ep,b){return fetch('/erp/api/v1.0/'+ep,{method:'POST',headers:h,body:JSON.stringify(b||{})}).then(function(r){return r.json();}).catch(function(){return null;});};var prof=await post('MasterStudent/view',{});var sInfo=(prof&&prof.responseData&&prof.responseData.StudentInfo&&prof.responseData.StudentInfo[0])||{};var sid=sInfo.StudentId||0;var reg=sInfo.RegisterNumber||'';var sem=parseInt(String(sInfo.CurrentSemester||sInfo.Semester||3).replace(/[^0-9]/g,''),10)||3;var yr=Math.ceil(sem/2)||2;var bp={DegreeId:sInfo.DegreeId||1,CourseId:sInfo.CourseId||1,ProgrammeId:sInfo.ProgrammeId||1,Batch:sInfo.Batch||(curYear-(yr-1)+'-'+(curYear-(yr-1)+4)),Semester:sem,Year:yr,SectionId:sInfo.SectionId||1};var results=await Promise.all([post('StudentDailyAttendance/StudentWiseAttendance',{StudentId:sid,FromDate:termDates.from,ToDate:termDates.to}),post('CAEResult/studentCAEResult',{RegisterNumber:reg,AcademicMonthId:2,AcademicYear:curYear+'-'+(curYear+1),Semester:sem}),post('TimetableDetails/getProgrammeSectionAndTimeSetbyCourse',bp)]);var att=results[0],cae=results[1],ttIdRes=results[2];var ttInfo=((ttIdRes&&ttIdRes.responseData)?(Array.isArray(ttIdRes.responseData)?ttIdRes.responseData[0]:ttIdRes.responseData):{})||{};var ttId=ttInfo.TimeTableId,progSecId=ttInfo.ProgrammeSectionId,secId=ttInfo.SectionId||bp.SectionId;var ttData=await Promise.all([ttId?post('TimeSetSection/getcourseTimeSet',Object.assign({},bp,{SectionId:secId,ProgrammeSectionId:progSecId})):null,ttId?post('TimeTableStaffAllocation/getSubjectHandlingStaffs',Object.assign({},bp,{SectionId:secId,ProgrammeSectionId:progSecId,TimeTableId:ttId})):null,ttId?post('TimetableDetails/getdatabyprogramme',{TimeTableId:ttId,ProgrammeSectionId:progSecId}):null]);var timeSetRes=ttData[0],staffRes=ttData[1],matrixRes=ttData[2];var payload={token:t,studentId:sid,regNumber:reg,profileRaw:prof,attendanceRaw:att,caeRaw:cae,timetableRaw:{isJunior:(sem===1||sem===2),matrixList:(matrixRes&&matrixRes.responseData)||[],timeTableArray:(timeSetRes&&timeSetRes.responseData&&timeSetRes.responseData.TimeSetDetails&&timeSetRes.responseData.TimeSetDetails.TimeTableArray)||[],staffList:(staffRes&&staffRes.responseData)||[]}};var target='${targetOrigin}';var w=window.open(target,'sathy_modern_portal');if(w){w.name=JSON.stringify(payload);ov.remove();w.focus();}else{window.name=JSON.stringify(payload);window.location.href=target;}}catch(err){alert('Error launching Modern Portal: '+err.message);}})();`;
+}
+
+function initBookmarkletHelper() {
+  const link = document.getElementById('bookmarkletLink');
+  if (link) {
+    link.href = getBookmarkletCode();
+  }
+}
+
+function copyBookmarkletToClipboard() {
+  const code = getBookmarkletCode();
+  navigator.clipboard.writeText(code).then(() => {
+    alert('✅ Bookmarklet code copied to clipboard!\n\nYou can now paste it into your browser bookmarks bar as a new bookmark URL, or run it directly in your browser address bar on erp.sathyabama.ac.in.');
+  }).catch(() => {
+    prompt('Copy this bookmarklet code:', code);
+  });
+}
+
+async function connectManualToken() {
+  const input = document.getElementById('manualTokenInput');
+  const tok = input ? input.value.trim() : '';
+  if (!tok) {
+    alert('Please paste a valid session token.');
+    return;
+  }
+  document.getElementById('officialLoginModal')?.classList.add('hidden');
+  await executeSessionLogin(tok);
+}
+
 function openOfficialPortalLogin() {
+  initBookmarkletHelper();
   const modal = document.getElementById('officialLoginModal');
   if (modal) {
     modal.classList.remove('hidden');
   } else {
-    // Open official portal in new tab
     window.open('https://erp.sathyabama.ac.in', '_blank');
   }
 }
 
 function handleSignOut() {
   PortalAPI.clearSession();
+  try {
+    sessionStorage.removeItem('sathy_cached_payload');
+  } catch (_) {}
   appState = { user: null, data: null, activeTab: 'profile', timetableDay: null, timetableLayout: 'day', attendanceSubView: 'daily', calendarYear: null, calendarMonth: null };
   document.getElementById('dashboardSection').classList.add('hidden');
   document.getElementById('mobileBottomNav')?.classList.add('hidden');

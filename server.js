@@ -77,11 +77,13 @@ app.use((req, res, next) => {
 
   // Root path serves index.html
   if (!reqPath || reqPath === 'index.html') {
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
     return res.sendFile(path.join(__dirname, 'index.html'));
   }
 
-  // Check if static file is in allowed whitelist
+  // Check if static file is in allowed whitelist (aggressive edge caching for zero server toll on Vercel)
   if (ALLOWED_STATIC_FILES.has(reqPath)) {
+    res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
     return res.sendFile(path.join(__dirname, reqPath));
   }
 
