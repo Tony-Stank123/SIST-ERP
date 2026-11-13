@@ -279,20 +279,37 @@ const PortalAPI = {
 
     console.log('[PortalAPI] Raw dossiers assembled. Processing session on portal backend...');
 
-    // 4. Send the assembled raw data to portal backend to map and compute calculations
+    // 4. Process raw dossier into unified portal payload
+    return this.processDossierPayload({
+      token,
+      studentId,
+      regNumber: cleanReg,
+      loginData,
+      profileRaw,
+      attendanceRaw,
+      caeRaw,
+      timetableRaw
+    });
+  },
+
+  // ── Universal Dossier Processor (Local In-Browser First + Backend Fallback) ──
+  async processDossierPayload(dossierData) {
+    // 1. Try local zero-latency in-browser processor (immune to server downtimes)
+    if (typeof ERPProcessor !== 'undefined' && typeof ERPProcessor.processRawDossiers === 'function') {
+      try {
+        const localPayload = ERPProcessor.processRawDossiers(dossierData);
+        console.log('⚡ Processed academic dossier locally in browser engine (0ms server latency)');
+        return localPayload;
+      } catch (procErr) {
+        console.warn('[PortalAPI] Local processor error, trying backend server...', procErr.message);
+      }
+    }
+
+    // 2. Fallback to Express backend processor endpoint
     const procRes = await fetch('/api/process-session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({
-        token,
-        studentId,
-        regNumber: cleanReg,
-        loginData,
-        profileRaw,
-        attendanceRaw,
-        caeRaw,
-        timetableRaw
-      })
+      body: JSON.stringify(dossierData)
     });
 
     if (!procRes.ok) {
@@ -303,6 +320,124 @@ const PortalAPI = {
     if (!payload.success) {
       throw new Error(payload.message || 'Error processing student data.');
     }
+
+    return payload;
+  },
+
+  // ── Direct Session Login (Used by Official Portal Extension & Bookmarklet) ──
+  async loginWithSession(token, studentId = null, regNumber = null) {
+    if (!token) throw new Error('Valid ERP session token is required.');
+
+    console.log('[PortalAPI] Authenticating with official active session token...');
+    const cleanToken = String(token).trim();
+
+    // 1. Fetch initial profile to resolve student identity if not passed
+    let profileRaw = null;
+    let resolvedSid = studentId ? Number(studentId) : null;
+    let resolvedReg = regNumber ? String(regNumber).trim().toUpperCase() : null;
+
+    try {
+      profileRaw = await this.fetchErpDirect('MasterStudent/view', cleanToken, resolvedSid ? { StudentId: resolvedSid } : {}, 8000);
+    } catch (e) {
+      console.warn('[PortalAPI] MasterStudent/view pre-check:', e.message);
+    }
+
+    const studentInfo = profileRaw?.responseData?.StudentInfo?.[0] || profileRaw?.StudentInfo?.[0] || {};
+    if (!resolvedSid) {
+      resolvedSid = Number(studentInfo.StudentId || studentInfo.Student_Id || 0);
+    }
+    if (!resolvedReg) {
+      resolvedReg = String(studentInfo.RegisterNumber || studentInfo.RegNo || '').trim().toUpperCase();
+    }
+
+    const sem = studentInfo.CurrentSemester || studentInfo.Semester || 3;
+    const semNum = parseInt(String(sem).replace(/[^0-9]/g, ''), 10) || 3;
+    const yrNum = Math.ceil(semNum / 2) || 2;
+    const isJunior = (semNum === 1 || semNum === 2 || yrNum === 1);
+    const now = new Date();
+    const curYear = now.getFullYear();
+    const termDates = this.getTermDates();
+
+    const baseParams = {
+      DegreeId: studentInfo.DegreeId || studentInfo.DegreeID || 1,
+      CourseId: studentInfo.CourseId || studentInfo.CourseID || 1,
+      ProgrammeId: studentInfo.ProgrammeId || studentInfo.ProgrammeID || studentInfo.BranchId || 1,
+      Batch: studentInfo.Batch || studentInfo.batch || `${curYear - (yrNum - 1)}-${curYear - (yrNum - 1) + 4}`,
+      Semester: semNum,
+      Year: yrNum,
+      SectionId: studentInfo.SectionId || studentInfo.SectionID || 1
+    };
+
+    // 2. Fetch all academic records concurrently using official session
+    const [attSettled, caeSettled, ttSettled] = await Promise.allSettled([
+      this.fetchErpDirect('StudentDailyAttendance/StudentWiseAttendance', cleanToken, {
+        StudentId: resolvedSid,
+        FromDate: termDates.fromDate,
+        ToDate: termDates.toDate
+      }, 10000),
+      this.fetchErpDirect('CAEResult/studentCAEResult', cleanToken, {
+        RegisterNumber: resolvedReg,
+        AcademicMonthId: 2,
+        AcademicYear: `${curYear}-${curYear + 1}`,
+        Semester: semNum
+      }, 8000),
+      (async () => {
+        try {
+          const ttIdRes = await this.fetchErpDirect('TimetableDetails/getProgrammeSectionAndTimeSetbyCourse', cleanToken, baseParams, 6000);
+          const sectionList = Array.isArray(ttIdRes?.responseData) ? ttIdRes.responseData : (ttIdRes?.responseData ? [ttIdRes.responseData] : []);
+          const cleanSecTarget = String(studentInfo.SectionName || studentInfo.Section || '').trim().toLowerCase();
+          const ttInfo = sectionList.find(item => {
+            const sName = String(item.SectionName || item.Section || item.SectionTitle || '').trim().toLowerCase();
+            if (cleanSecTarget && sName && (sName === cleanSecTarget || sName.includes(cleanSecTarget) || cleanSecTarget.includes(sName))) return true;
+            if (baseParams.SectionId && String(item.SectionId) === String(baseParams.SectionId)) return true;
+            return false;
+          }) || sectionList[0] || {};
+
+          const timeTableId = ttInfo.TimeTableId;
+          const programmeSectionId = ttInfo.ProgrammeSectionId;
+          const resolvedSectionId = ttInfo.SectionId || baseParams.SectionId;
+
+          if (!timeTableId || !programmeSectionId) return { isJunior };
+
+          const [timeSetRes, staffRes, matrixRes] = await Promise.all([
+            this.fetchErpDirect('TimeSetSection/getcourseTimeSet', cleanToken, { ...baseParams, SectionId: resolvedSectionId, ProgrammeSectionId: programmeSectionId }, 6000).catch(() => null),
+            this.fetchErpDirect('TimeTableStaffAllocation/getSubjectHandlingStaffs', cleanToken, { ...baseParams, SectionId: resolvedSectionId, ProgrammeSectionId: programmeSectionId, TimeTableId: timeTableId }, 6000).catch(() => null),
+            this.fetchErpDirect('TimetableDetails/getdatabyprogramme', cleanToken, { TimeTableId: timeTableId, ProgrammeSectionId: programmeSectionId }, 6000).catch(() => null)
+          ]);
+
+          const timeSetData = timeSetRes?.responseData?.TimeSetDetails || timeSetRes?.responseData?.[0] || timeSetRes?.responseData || {};
+          const timeTableArray = timeSetData.TimeTableArray || timeSetData.timeTableArray || (Array.isArray(timeSetData) ? timeSetData : []);
+
+          return {
+            isJunior,
+            matrixList: matrixRes?.responseData || [],
+            timeTableArray,
+            staffList: staffRes?.responseData || []
+          };
+        } catch {
+          return { isJunior };
+        }
+      })()
+    ]);
+
+    const attendanceRaw = attSettled.status === 'fulfilled' ? attSettled.value : null;
+    const caeRaw = caeSettled.status === 'fulfilled' ? caeSettled.value : null;
+    const timetableRaw = ttSettled.status === 'fulfilled' ? ttSettled.value : { isJunior };
+
+    const payload = await this.processDossierPayload({
+      token: cleanToken,
+      studentId: resolvedSid,
+      regNumber: resolvedReg,
+      loginData: { responseData: { login: { StudentId: resolvedSid, RegisterNumber: resolvedReg, accessToken: cleanToken } } },
+      profileRaw,
+      attendanceRaw,
+      caeRaw,
+      timetableRaw
+    });
+
+    try {
+      sessionStorage.setItem(TOKEN_KEY, cleanToken);
+    } catch { /* storage blocked */ }
 
     return payload;
   },

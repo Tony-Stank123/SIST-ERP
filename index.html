@@ -117,6 +117,18 @@
               <span>Sign In to Dashboard</span>
             </button>
           </div>
+
+          <!-- Unbreakable Login Options -->
+          <div class="pt-3 border-t border-white/10 mt-3 text-center space-y-2">
+            <button type="button" onclick="openOfficialPortalLogin()" 
+                    class="w-full py-2.5 px-4 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 active:bg-emerald-600/35 border border-emerald-500/30 text-emerald-300 font-medium text-xs transition-all flex items-center justify-center gap-2">
+              <span class="material-symbols-outlined text-base">verified_user</span>
+              <span>Log In via Official ERP (Bypass Safeguards)</span>
+            </button>
+            <p class="text-[10px] text-gray-400">
+              College Turnstile protection active? Log in on the official portal, and your modern portal opens instantly.
+            </p>
+          </div>
         </form>
       </div>
     </section>
@@ -231,7 +243,82 @@
     </button>
   </nav>
 
+  <!-- Official Login & Unbreakable Connection Modal -->
+  <div id="officialLoginModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+    <div class="glass-card rounded-2xl p-6 max-w-lg w-full space-y-4 border border-white/15 relative">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div class="flex items-center gap-2.5">
+          <span class="material-symbols-outlined text-emerald-400 text-xl">shield</span>
+          <h3 class="text-base font-bold text-white">Unbreakable Portal Login</h3>
+        </div>
+        <button onclick="document.getElementById('officialLoginModal').classList.add('hidden')" class="text-gray-400 hover:text-white p-1 rounded-lg">
+          <span class="material-symbols-outlined text-lg">close</span>
+        </button>
+      </div>
+
+      <p class="text-xs text-gray-300 leading-relaxed">
+        Because Sathyabama University added Cloudflare Turnstile verification and datacenter IP blocks, 3rd-party servers can be blocked. Here is how to keep this website working permanently:
+      </p>
+
+      <div class="space-y-3 text-xs">
+        <!-- Step 1 -->
+        <div class="p-3 rounded-xl bg-white/5 border border-white/10 space-y-1.5">
+          <div class="font-semibold text-white flex items-center gap-2">
+            <span class="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[11px] font-bold">1</span>
+            <span>Log in on the Official College Portal</span>
+          </div>
+          <p class="text-gray-400 text-[11px] pl-7">
+            Open official ERP, enter your password, and solve Turnstile naturally as a human.
+          </p>
+          <div class="pl-7 pt-1">
+            <a href="https://erp.sathyabama.ac.in" target="_blank" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs">
+              <span class="material-symbols-outlined text-sm">open_in_new</span>
+              <span>Open https://erp.sathyabama.ac.in</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Step 2 -->
+        <div class="p-3 rounded-xl bg-white/5 border border-white/10 space-y-1.5">
+          <div class="font-semibold text-white flex items-center gap-2">
+            <span class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[11px] font-bold">2</span>
+            <span>Use the 1-Click Launch Bookmarklet</span>
+          </div>
+          <p class="text-gray-400 text-[11px] pl-7">
+            Drag this bookmarklet to your bookmarks bar. Click it anytime you are logged into official ERP:
+          </p>
+          <div class="pl-7 pt-1">
+            <a href="javascript:(function(){var t=sessionStorage.getItem('sathy_access_token')||sessionStorage.getItem('accessToken')||sessionStorage.getItem('token')||localStorage.getItem('sathy_access_token')||localStorage.getItem('accessToken')||localStorage.getItem('token')||'';if(!t){for(var i=0;i<sessionStorage.length;i++){var k=sessionStorage.key(i);var v=sessionStorage.getItem(k);if(v&&v.indexOf('accessToken')!==-1){try{var p=JSON.parse(v);t=p.accessToken||p?.responseData?.accessToken||p?.responseData?.login?.accessToken;}catch(e){}}}}if(!t){alert('Please log into Sathyabama ERP first before clicking this bookmarklet.');return;}window.open(window.location.origin+'/#token='+encodeURIComponent(t),'_blank');})();"
+               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs border border-emerald-400/30 cursor-grab active:cursor-grabbing">
+              <span class="material-symbols-outlined text-sm">bookmark</span>
+              <span>⚡ Drag to Bookmarks: Launch Modern Portal</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Step 3: Browser Extension -->
+        <div class="p-3 rounded-xl bg-white/5 border border-white/10 space-y-1.5">
+          <div class="font-semibold text-white flex items-center gap-2">
+            <span class="w-5 h-5 rounded-full bg-purple-600 text-white flex items-center justify-center text-[11px] font-bold">3</span>
+            <span>Or Install the Chrome Extension</span>
+          </div>
+          <p class="text-gray-400 text-[11px] pl-7">
+            Load the included <code class="text-blue-300">extension</code> folder into Chrome (<code class="text-gray-300">chrome://extensions</code>). The modern portal will open up automatically right inside erp.sathyabama.ac.in forever!
+          </p>
+        </div>
+      </div>
+
+      <div class="pt-2 text-right">
+        <button type="button" onclick="document.getElementById('officialLoginModal').classList.add('hidden')"
+                class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold">
+          Got it
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Core Scripts -->
+  <script src="erp-processor.js"></script>
   <script src="portal-api.js"></script>
   <script src="app.js"></script>
 </body>

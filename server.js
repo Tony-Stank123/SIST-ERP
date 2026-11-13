@@ -64,6 +64,7 @@ const ALLOWED_STATIC_FILES = new Set([
   'styles.css',
   'app.js',
   'portal-api.js',
+  'erp-processor.js',
   'favicon.ico',
   'favicon.png',
   'manifest.json',

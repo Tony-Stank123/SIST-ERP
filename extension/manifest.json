@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "name": "Sathyabama Modern ERP Portal",
+  "version": "9.0.0",
+  "description": "Unbreakable modern web interface with attendance clearance calculator, CAE marks, and dynamic timetable for Sathyabama Student ERP.",
+  "icons": {
+    "16": "icons/favicon.png",
+    "48": "icons/favicon.png",
+    "128": "icons/favicon.png"
+  },
+  "action": {
+    "default_title": "Sathyabama Modern ERP Portal",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://erp.sathyabama.ac.in/*",
+        "https://erp2.sathyabama.ac.in/*",
+        "http://erp.sathyabama.ac.in/*",
+        "http://erp2.sathyabama.ac.in/*"
+      ],
+      "js": [
+        "erp-processor.js",
+        "portal-api.js",
+        "app.js",
+        "content.js"
+      ],
+      "css": [
+        "styles.css",
+        "extension-styles.css"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "icons/favicon.png",
+        "injected-interceptor.js"
+      ],
+      "matches": [
+        "https://erp.sathyabama.ac.in/*",
+        "https://erp2.sathyabama.ac.in/*"
+      ]
+    }
+  ],
+  "host_permissions": [
+    "https://erp.sathyabama.ac.in/*",
+    "https://erp2.sathyabama.ac.in/*"
+  ]
+}

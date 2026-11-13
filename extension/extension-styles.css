@@ -1,0 +1,101 @@
+/* Sathyabama Modern Portal — Extension Injected Styles */
+
+#sathyabama-modern-overlay {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100lvh !important;
+  z-index: 2147483647 !important;
+  background-color: #0f131c !important;
+  color: #dfe2ee !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+}
+
+#sathyabama-modern-toggle-pill {
+  position: fixed !important;
+  bottom: 20px !important;
+  right: 20px !important;
+  z-index: 2147483648 !important;
+  background: rgba(37, 99, 235, 0.9) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4), 0 0 12px rgba(37, 99, 235, 0.5) !important;
+  padding: 8px 14px !important;
+  border-radius: 30px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  backdrop-filter: blur(10px) !important;
+  transition: transform 0.2s ease, background 0.2s ease !important;
+}
+#sathyabama-modern-toggle-pill:hover {
+  transform: scale(1.05) !important;
+  background: #2563eb !important;
+}
+
+/* Include obsidian scholar styles */
+:root {
+  --bg-dark: #0f131c;
+  --surface-dim: #0f131c;
+  --surface-container: #1c2028;
+  --surface-container-high: #262a33;
+  --primary-cobalt: #2563eb;
+  --primary-light: #b4c5ff;
+  --text-main: #dfe2ee;
+  --text-muted: #c3c6d7;
+  --border-glass: rgba(255, 255, 255, 0.08);
+  --border-focus: rgba(37, 99, 235, 0.4);
+}
+
+.glass-card {
+  background: rgba(28, 32, 40, 0.75) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border: 1px solid var(--border-glass) !important;
+}
+
+.glass-nav {
+  background: rgba(15, 19, 28, 0.85) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border-bottom: 1px solid var(--border-glass) !important;
+}
+
+.glass-input {
+  background: rgba(24, 28, 36, 0.9) !important;
+  backdrop-filter: blur(8px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+
+.cobalt-glow {
+  box-shadow: 0 0 20px -3px rgba(37, 99, 235, 0.4) !important;
+}
+
+.progress-ring-circle {
+  transition: stroke-dashoffset 0.8s ease-in-out !important;
+  transform: rotate(-90deg) !important;
+  transform-origin: 50% 50% !important;
+}
+
+/* Custom Scrollbar */
+#sathyabama-modern-overlay ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+#sathyabama-modern-overlay ::-webkit-scrollbar-track {
+  background: rgba(15, 19, 28, 0.6);
+}
+#sathyabama-modern-overlay ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+}

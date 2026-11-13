@@ -7,6 +7,22 @@ let appState = { user: null, data: null, activeTab: 'profile', timetableDay: nul
 
 document.addEventListener('DOMContentLoaded', () => {
   initWebThreads();
+
+  // ── Auto-Login from Official ERP via Hash (#token=...&sid=...&reg=...) ──────
+  if (window.location.hash && window.location.hash.length > 5) {
+    try {
+      const hashParams = new URLSearchParams(window.location.hash.substring(1));
+      const hashToken = hashParams.get('token');
+      const hashSid = hashParams.get('sid') || hashParams.get('studentId');
+      const hashReg = hashParams.get('reg') || hashParams.get('regNumber');
+      if (hashToken) {
+        history.replaceState(null, '', window.location.pathname);
+        executeSessionLogin(hashToken, hashSid, hashReg);
+        return;
+      }
+    } catch (_) {}
+  }
+
   const rememberedReg = PortalAPI.getRememberedRegNo();
   if (rememberedReg) {
     const regInput = document.getElementById('regNumber');
@@ -399,9 +415,81 @@ async function executeLogin(regNumber, password, remember) {
     btn.innerHTML = `<span class="material-symbols-outlined text-lg">login</span><span>Sign In to Dashboard</span>`;
 
   } catch (err) {
-    showStatus(status, 'error', err.message || 'Login failed. Check your credentials and try again.');
+    const rawMsg = err.message || '';
+    const isTurnstileBlock = /turnstile|captcha|cloudflare|safeguard|invalid request|unauthorized domain/i.test(rawMsg);
+    
+    if (isTurnstileBlock) {
+      status.className = 'p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs mb-3 space-y-2';
+      status.innerHTML = `
+        <div class="flex items-start gap-2.5">
+          <span class="material-symbols-outlined text-amber-400 text-base flex-shrink-0 mt-0.5">shield</span>
+          <div>
+            <div class="font-semibold text-white">College Safeguard Active</div>
+            <p class="text-[11px] text-amber-200/90 mt-0.5 leading-relaxed">
+              Sathyabama ERP now requires human Cloudflare Turnstile verification. Use the Unbreakable Login below to log in normally in the official portal and your modern portal will open up automatically!
+            </p>
+          </div>
+        </div>
+        <button type="button" onclick="openOfficialPortalLogin()" class="w-full py-2 px-3 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-medium text-xs transition-all flex items-center justify-center gap-1.5 border border-amber-500/30">
+          <span class="material-symbols-outlined text-sm">open_in_new</span>
+          <span>Open Official ERP & Connect</span>
+        </button>
+      `;
+    } else {
+      showStatus(status, 'error', rawMsg || 'Login failed. Check your credentials and try again.');
+    }
     btn.disabled = false;
     btn.innerHTML = `<span class="material-symbols-outlined text-lg">login</span><span>Sign In to Dashboard</span>`;
+  }
+}
+
+async function executeSessionLogin(token, studentId = null, regNumber = null) {
+  const btn = document.getElementById('submitBtn');
+  const status = document.getElementById('statusMessage');
+  if (status) status.className = 'hidden';
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></span><span>Connecting official session...</span>`;
+  }
+
+  appState.user = null;
+  appState.data = null;
+  appState.calendarMonth = null;
+  appState.calendarYear = null;
+
+  try {
+    const result = await PortalAPI.loginWithSession(token, studentId, regNumber);
+    appState.user = result.student;
+    appState.data = result.data;
+    appState.calendarMonth = null;
+    appState.calendarYear = null;
+
+    document.getElementById('loginSection').classList.add('hidden');
+    document.getElementById('dashboardSection').classList.remove('hidden');
+    document.getElementById('mobileBottomNav')?.classList.remove('hidden');
+    document.body.classList.add('dashboard-active');
+    renderHeader();
+    setTab('profile');
+  } catch (err) {
+    if (status) {
+      showStatus(status, 'error', err.message || 'Session expired or invalid. Please log in on the official portal.');
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<span class="material-symbols-outlined text-lg">login</span><span>Sign In to Dashboard</span>`;
+    }
+  }
+}
+
+function openOfficialPortalLogin() {
+  const modal = document.getElementById('officialLoginModal');
+  if (modal) {
+    modal.classList.remove('hidden');
+  } else {
+    // Open official portal in new tab
+    window.open('https://erp.sathyabama.ac.in', '_blank');
   }
 }
 
