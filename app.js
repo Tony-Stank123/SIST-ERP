@@ -7,6 +7,7 @@ let appState = { user: null, data: null, activeTab: 'profile', timetableDay: nul
 
 document.addEventListener('DOMContentLoaded', () => {
   initWebThreads();
+  checkErpStatus();
   const rememberedReg = PortalAPI.getRememberedRegNo();
   if (rememberedReg) {
     const regInput = document.getElementById('regNumber');
@@ -410,9 +411,11 @@ function handleSignOut() {
   appState = { user: null, data: null, activeTab: 'profile', timetableDay: null, timetableLayout: 'day', attendanceSubView: 'daily', calendarYear: null, calendarMonth: null };
   document.getElementById('dashboardSection').classList.add('hidden');
   document.getElementById('mobileBottomNav')?.classList.add('hidden');
+  document.getElementById('demoRibbon')?.classList.add('hidden');
   document.getElementById('loginSection').classList.remove('hidden');
   document.body.classList.remove('dashboard-active');
   document.getElementById('password').value = '';
+  checkErpStatus();
 
   const remembered = PortalAPI.getRememberedRegNo();
   const regInput = document.getElementById('regNumber');
@@ -2170,8 +2173,38 @@ function renderCAE() {
           </table>
         </div>`}
     </div>`;
+  const caeSummary = computeCaeSummary((c.cae2 && c.cae2.length) ? c.cae2 : c.cae1);
+  const summaryLabel = (c.cae2 && c.cae2.length) ? 'CAE 2' : 'CAE 1';
+  const summaryCard = caeSummary ? `
+    <div class="glass-card rounded-2xl p-4 sm:p-6 border border-white/10">
+      <div class="flex items-center gap-2 mb-4">
+        <span class="material-symbols-outlined text-blue-400 text-lg">insights</span>
+        <h3 class="text-sm sm:text-base font-bold text-white">Performance Summary <span class="text-gray-400 font-medium">(${summaryLabel})</span></h3>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="glass-card rounded-xl p-3 sm:p-4 border border-blue-500/20 bg-blue-500/5 text-center">
+          <span class="text-[10px] font-bold text-blue-400 uppercase tracking-wider block mb-1">Average</span>
+          <span class="text-xl sm:text-2xl font-black text-white font-mono">${caeSummary.avg}%</span>
+        </div>
+        <div class="glass-card rounded-xl p-3 sm:p-4 border border-emerald-500/20 bg-emerald-500/5 text-center">
+          <span class="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block mb-1">Subjects Passed</span>
+          <span class="text-xl sm:text-2xl font-black text-emerald-300 font-mono">${caeSummary.passes}/${caeSummary.total}</span>
+        </div>
+        <div class="glass-card rounded-xl p-3 sm:p-4 border border-white/10 text-center">
+          <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Strongest</span>
+          <span class="text-xs sm:text-sm font-bold text-white block truncate" title="${esc(caeSummary.best ? caeSummary.best.name : '')}">${esc(caeSummary.best ? formatSubjectName(caeSummary.best.name) : '—')}</span>
+          <span class="text-[10px] text-emerald-400 font-mono">${caeSummary.best ? caeSummary.best.p.toFixed(0) + '%' : ''}</span>
+        </div>
+        <div class="glass-card rounded-xl p-3 sm:p-4 border border-white/10 text-center">
+          <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Needs Focus</span>
+          <span class="text-xs sm:text-sm font-bold text-white block truncate" title="${esc(caeSummary.weak ? caeSummary.weak.name : '')}">${esc(caeSummary.weak ? formatSubjectName(caeSummary.weak.name) : '—')}</span>
+          <span class="text-[10px] text-amber-400 font-mono">${caeSummary.weak ? caeSummary.weak.p.toFixed(0) + '%' : ''}</span>
+        </div>
+      </div>
+    </div>` : '';
   return `
   <div class="tab-content space-y-6">
+    ${summaryCard}
     ${c.arrearDetails.totalArrears > 0 ? `
     <div class="glass-card rounded-2xl p-5 flex items-center gap-4 border border-amber-500/30 bg-amber-500/5">
       <span class="text-2xl">⚠️</span>
@@ -2653,17 +2686,24 @@ function renderTimetable() {
         </div>
       </div>
 
-      <!-- Layout Toggle: Day View vs Weekly Matrix (Segmented Control) -->
-      <div class="mobile-segmented-control w-full md:w-auto self-start md:self-auto min-w-[240px]">
-        <button onclick="setTimetableLayout('day')"
-          class="mobile-segmented-item ${layout === 'day' ? 'active' : ''}">
-          <span class="material-symbols-outlined text-sm">view_day</span>
-          <span>Day View</span>
-        </button>
-        <button onclick="setTimetableLayout('week')"
-          class="mobile-segmented-item ${layout === 'week' ? 'active' : ''}">
-          <span class="material-symbols-outlined text-sm">calendar_view_week</span>
-          <span>Weekly Grid</span>
+      <div class="flex items-center gap-2 w-full md:w-auto">
+        <!-- Layout Toggle: Day View vs Weekly Matrix (Segmented Control) -->
+        <div class="mobile-segmented-control flex-1 md:w-auto self-start md:self-auto min-w-[200px]">
+          <button onclick="setTimetableLayout('day')"
+            class="mobile-segmented-item ${layout === 'day' ? 'active' : ''}">
+            <span class="material-symbols-outlined text-sm">view_day</span>
+            <span>Day View</span>
+          </button>
+          <button onclick="setTimetableLayout('week')"
+            class="mobile-segmented-item ${layout === 'week' ? 'active' : ''}">
+            <span class="material-symbols-outlined text-sm">calendar_view_week</span>
+            <span>Weekly Grid</span>
+          </button>
+        </div>
+        <button onclick="exportTimetableICS()" title="Download as calendar (.ics)"
+          class="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold bg-white/5 hover:bg-white/10 text-gray-200 border border-white/10 transition-all flex-shrink-0">
+          <span class="material-symbols-outlined text-sm">calendar_add_on</span>
+          <span class="hidden sm:inline">Export</span>
         </button>
       </div>
     </div>
@@ -2936,6 +2976,261 @@ function renderWeeklyGrid(tt, days, todayName, isJunior = false) {
       </table>
     </div>
   </div>`;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// ── Demo Mode ────────────────────────────────────────────────────────────────
+// Lets anyone explore the full portal with synthetic, clearly-fake data — no
+// ERP connection, no credentials. Also the basis for offline testing. The data
+// below is entirely fictional and must never be mistaken for a real student.
+// ════════════════════════════════════════════════════════════════════════════
+
+function buildDemoAttendance() {
+  const now = new Date();
+  const curYear = now.getFullYear();
+  const curMonth = now.getMonth() + 1;
+  const start = curMonth >= 6 ? new Date(curYear, 5, 10) : new Date(curYear, 0, 2);
+
+  const dailyLogs = [];
+  let present = 0, absent = 0, working = 0;
+  for (let d = new Date(start); d <= now; d.setDate(d.getDate() + 1)) {
+    const dow = d.getDay();
+    if (dow === 0 || dow === 6) continue;            // skip weekends
+    working++;
+    const dmy = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    // Deterministic ~13% absence pattern so demo totals are stable across reloads
+    const isAbsent = (working % 8 === 0) || (working % 23 === 0);
+    if (isAbsent) {
+      absent++;
+      dailyLogs.push({ sNo: dailyLogs.length + 1, date: dmy, day: 'Working Day', status: 'Absent' });
+    } else {
+      present++;
+      dailyLogs.push({ sNo: dailyLogs.length + 1, date: dmy, day: 'Working Day', status: 'Present' });
+    }
+  }
+  const totalDays = present + absent;
+  const pct = totalDays > 0 ? parseFloat(((present / totalDays) * 100).toFixed(2)) : 0;
+  return {
+    overallPercentage: pct,
+    totalClasses: totalDays, attendedClasses: present, conductedClasses: totalDays,
+    totalDays, totalPresent: present, totalAbsent: absent,
+    subjectWise: [], dailyLogs
+  };
+}
+
+function buildDemoData() {
+  const now = new Date();
+  const acadYear = `${now.getFullYear()}-${now.getFullYear() + 1}`;
+  const cae1 = [
+    { code: 'SCSA3001', name: 'Design and Analysis of Algorithms', maxMarks: 50, marksObtained: 43, status: 'PASS' },
+    { code: 'SCSA3002', name: 'Computer Networks',                   maxMarks: 50, marksObtained: 38, status: 'PASS' },
+    { code: 'SCSA3003', name: 'Operating Systems',                   maxMarks: 50, marksObtained: 46, status: 'PASS' },
+    { code: 'SCSA3004', name: 'Database Management Systems',         maxMarks: 50, marksObtained: 41, status: 'PASS' },
+    { code: 'SMTA3001', name: 'Probability and Statistics',         maxMarks: 50, marksObtained: 29, status: 'PASS' },
+    { code: 'SHSA3001', name: 'Professional Ethics',                maxMarks: 50, marksObtained: 44, status: 'PASS' }
+  ];
+  const cae2 = [
+    { code: 'SCSA3001', name: 'Design and Analysis of Algorithms', maxMarks: 50, marksObtained: 45, status: 'PASS' },
+    { code: 'SCSA3002', name: 'Computer Networks',                   maxMarks: 50, marksObtained: 40, status: 'PASS' },
+    { code: 'SCSA3003', name: 'Operating Systems',                   maxMarks: 50, marksObtained: 47, status: 'PASS' },
+    { code: 'SCSA3004', name: 'Database Management Systems',         maxMarks: 50, marksObtained: 44, status: 'PASS' },
+    { code: 'SMTA3001', name: 'Probability and Statistics',         maxMarks: 50, marksObtained: 33, status: 'PASS' },
+    { code: 'SHSA3001', name: 'Professional Ethics',                maxMarks: 50, marksObtained: 46, status: 'PASS' }
+  ];
+  return {
+    student: { name: 'DEMO STUDENT', regNo: 'DEMO0000', department: 'B.E. Computer Science and Engineering', semester: '5', section: 'A' },
+    data: {
+      studentDetails: {
+        name: 'DEMO STUDENT', regNo: 'DEMO0000', rollNumber: 'CSE-DEMO-01',
+        programme: 'B.E. Computer Science and Engineering', department: 'B.E. Computer Science and Engineering',
+        email: 'demo.student@example.com', dob: '01/01/2005', mobile: '90000 00000', age: '20',
+        batch: `${now.getFullYear() - 2}-${now.getFullYear() + 2}`, semester: '5', year: '3',
+        yearDisplay: `3 (${acadYear})`, section: 'A', school: 'School of Computing',
+        gender: 'Not specified', bloodGroup: 'O+', medicalHistory: 'Nil', nativeState: 'Tamil Nadu',
+        height: '—', nationality: 'Indian', religion: '—', community: '—', motherTongue: 'Tamil',
+        stayedInHostel: 'No', nativePlace: 'Chennai', weight: '—', aadhaar: '—',
+        motherName: 'DEMO PARENT', studentMobile: '90000 00000', studentEmail: 'demo.student@example.com',
+        firstGraduate: 'No', extraCurricular: '—', isPwd: 'No',
+        fatherName: 'DEMO PARENT', fatherOccupation: '—', fatherOfficeDesignation: '—',
+        fatherAnnualIncome: '—', fatherAadhaar: '—', fatherEmail: '—', fatherMobile: '90000 00000',
+        motherOccupation: '—', motherOfficeDesignation: '—', motherAnnualIncome: '—',
+        motherAadhaar: '—', motherEmail: '—', motherMobile: '90000 00000', siblings: []
+      },
+      attendanceSummary: buildDemoAttendance(),
+      caeResults: {
+        cgpa: '', currentGpa: '', cae1, cae2,
+        arrearDetails: { totalArrears: 0, clearedArrears: 0, history: [] }
+      },
+      timetable: { schedule: {} } // empty → built-in CSE schedule fallback renders
+    }
+  };
+}
+
+function loadDemoMode() {
+  const demo = buildDemoData();
+  appState.user = demo.student;
+  appState.data = demo.data;
+  appState.demo = true;
+  appState.calendarMonth = null;
+  appState.calendarYear = null;
+  appState.attendanceSubView = 'daily';
+  appState.timetableLayout = 'day';
+  appState.timetableDay = null;
+
+  document.getElementById('loginSection').classList.add('hidden');
+  document.getElementById('dashboardSection').classList.remove('hidden');
+  document.getElementById('mobileBottomNav')?.classList.remove('hidden');
+  document.getElementById('demoRibbon')?.classList.remove('hidden');
+  document.body.classList.add('dashboard-active');
+  renderHeader();
+  setTab('profile');
+}
+
+// ── Honest ERP availability banner on the login screen ───────────────────────
+async function checkErpStatus() {
+  const banner = document.getElementById('erpStatusBanner');
+  if (!banner) return;
+  try {
+    const res = await fetch('/api/erp-status', { headers: { 'Accept': 'application/json' } });
+    const data = await res.json().catch(() => null);
+    const reachable = data?.reachable ?? data?.erp?.reachable;
+    if (reachable === false) {
+      banner.className = 'rounded-lg p-2.5 mb-3 text-[11px] sm:text-xs bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-2';
+      banner.innerHTML = '<span class="material-symbols-outlined text-sm">cloud_off</span><span>The official ERP isn\u2019t reachable from the portal right now. You can still explore everything in Demo Mode below.</span>';
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+  } catch {
+    // If the status endpoint itself fails, stay quiet — the login attempt will report honestly.
+  }
+}
+
+// ── Timetable → .ics calendar export ─────────────────────────────────────────
+function icsParseTime(part) {
+  // "09:00 am" → { h, m }
+  const m = String(part).trim().match(/(\d{1,2}):(\d{2})\s*(am|pm)?/i);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  const min = parseInt(m[2], 10);
+  const mer = (m[3] || '').toLowerCase();
+  if (mer === 'pm' && h !== 12) h += 12;
+  if (mer === 'am' && h === 12) h = 0;
+  return { h, m: min };
+}
+
+function exportTimetableICS() {
+  const data = appState.data;
+  if (!data) return;
+  const semRaw = data.studentDetails?.semester || '';
+  const yrRaw = data.studentDetails?.year || data.studentDetails?.yearDisplay || '';
+  const semNum = parseInt(String(semRaw).replace(/\D/g, ''), 10) || 0;
+  const yrNum = parseInt(String(yrRaw).replace(/\D/g, ''), 10) || 0;
+  const isJunior = (semNum === 1 || semNum === 2 || yrNum === 1);
+
+  const rawTt = (data.timetable && data.timetable.schedule && Object.keys(data.timetable.schedule).length > 0)
+    ? data.timetable
+    : getClientFallbackTimetable(isJunior, data.studentDetails);
+  const tt = getEnrichedTimetable(rawTt, isJunior, data.studentDetails);
+  const schedule = tt.schedule || {};
+  const section = data.studentDetails?.section || '';
+
+  const dayIndex = { Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5 };
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = dt => `${dt.getFullYear()}${pad(dt.getMonth() + 1)}${pad(dt.getDate())}T${pad(dt.getHours())}${pad(dt.getMinutes())}00`;
+  const now = new Date();
+  const stamp = fmt(now);
+
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SIST Student Portal//Timetable//EN', 'CALSCALE:GREGORIAN'];
+  let count = 0;
+
+  for (const [day, slots] of Object.entries(schedule)) {
+    const di = dayIndex[day];
+    if (!di || !Array.isArray(slots)) continue;
+    for (const slot of slots) {
+      if (slot.isBreak || slot.isLunch || !slot.subjectName) continue;
+      const range = String(slot.time || '').split('-');
+      if (range.length !== 2) continue;
+      const st = icsParseTime(range[0]);
+      const en = icsParseTime(range[1]);
+      if (!st || !en) continue;
+
+      // First occurrence of this weekday on/after today
+      const first = new Date(now);
+      const diff = (di - first.getDay() + 7) % 7;
+      first.setDate(first.getDate() + diff);
+      const startDt = new Date(first); startDt.setHours(st.h, st.m, 0, 0);
+      const endDt = new Date(first); endDt.setHours(en.h, en.m, 0, 0);
+
+      count++;
+      lines.push('BEGIN:VEVENT');
+      lines.push(`UID:sist-${day}-${slot.hour || count}-${count}@portal`);
+      lines.push(`DTSTAMP:${stamp}`);
+      lines.push(`DTSTART:${fmt(startDt)}`);
+      lines.push(`DTEND:${fmt(endDt)}`);
+      lines.push('RRULE:FREQ=WEEKLY;COUNT=16');
+      lines.push(`SUMMARY:${icsEsc(formatSubjectName(slot.subjectName))}${slot.isLab ? ' (Lab)' : ''}`);
+      const desc = [resolveStaffName(slot.subjectName, slot.staff), slot.type || 'THEORY'].filter(Boolean).join(' • ');
+      if (desc) lines.push(`DESCRIPTION:${icsEsc(desc)}`);
+      if (section) lines.push(`LOCATION:${icsEsc('Section ' + section)}`);
+      lines.push('END:VEVENT');
+    }
+  }
+  lines.push('END:VCALENDAR');
+
+  if (count === 0) {
+    showToast('No published timetable available to export.');
+    return;
+  }
+
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'sist-timetable.ics';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`Exported ${count} weekly classes to your calendar.`);
+}
+
+function icsEsc(str) {
+  return String(str).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+}
+
+// ── Lightweight toast ────────────────────────────────────────────────────────
+function showToast(msg) {
+  let t = document.getElementById('appToast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'appToast';
+    t.className = 'app-toast';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+// ── Compute CAE performance summary (average %, best/weakest, pass rate) ──────
+function computeCaeSummary(rows) {
+  if (!rows || rows.length === 0) return null;
+  let totalObtained = 0, totalMax = 0, passes = 0, best = null, weak = null;
+  rows.forEach(r => {
+    const obt = Number(r.marksObtained) || 0;
+    const max = Number(r.maxMarks) || 0;
+    totalObtained += obt; totalMax += max;
+    if (max > 0) {
+      const p = (obt / max) * 100;
+      if (!best || p > best.p) best = { name: r.name, p };
+      if (!weak || p < weak.p) weak = { name: r.name, p };
+    }
+    if (String(r.status).toUpperCase() === 'PASS') passes++;
+  });
+  const avg = totalMax > 0 ? (totalObtained / totalMax) * 100 : 0;
+  return { avg: avg.toFixed(1), passes, total: rows.length, best, weak };
 }
 
 // ── Progressive Web App (PWA) Service Worker Registration ────────────────────

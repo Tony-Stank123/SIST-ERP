@@ -20,6 +20,21 @@ body {
   overscroll-behavior: none;
 }
 
+/* ── CDN-independent safety net ──────────────────────────────────────────────
+   `hidden` is a Tailwind utility injected at runtime from a CDN. If that CDN is
+   slow or blocked, section-toggling would break and hidden panels (e.g. the
+   dashboard) would leak onto the login screen. These ID-scoped rules guarantee
+   show/hide works even before/without Tailwind, without overriding Tailwind's
+   responsive `md:` display utilities elsewhere. */
+#loginSection.hidden,
+#dashboardSection.hidden,
+#demoRibbon.hidden,
+#erpStatusBanner.hidden,
+#statusMessage.hidden,
+#mobileBottomNav.hidden {
+  display: none !important;
+}
+
 h1, h2, h3, h4, .font-headline {
   font-family: 'Plus Jakarta Sans', sans-serif;
 }
@@ -356,5 +371,98 @@ h1, h2, h3, h4, .font-headline {
   body:has(#dashboardSection:not(.hidden)) #portalFooter {
     padding-bottom: 1rem !important;
     pointer-events: auto;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   UI/UX Polish Layer
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Softer, more premium elevation on glass cards + gentle hover lift */
+.glass-card {
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+/* Only lift cards that are explicitly interactive, so static panels stay calm */
+a.glass-card:hover,
+button .glass-card:hover,
+.glass-card.interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.25), 0 22px 48px -18px rgba(37, 99, 235, 0.4);
+}
+
+/* Primary button micro-interaction */
+#submitBtn { transition: transform 0.12s ease, background-color 0.2s ease, box-shadow 0.2s ease; }
+#submitBtn:hover { transform: translateY(-1px); }
+#submitBtn:active { transform: translateY(0); }
+#submitBtn:disabled { opacity: 0.85; cursor: progress; }
+
+/* Smooth, consistent tab transition */
+.tab-content {
+  animation: tabFade 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes tabFade {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Keyboard accessibility: visible focus ring across interactive elements */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--primary-cobalt);
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+/* Respect users who prefer reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Login card: subtle top accent sheen */
+#loginSection .glass-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(96, 165, 250, 0.6), transparent);
+}
+
+/* Toast notification */
+.app-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%) translateY(140%);
+  z-index: 10000;
+  max-width: 90vw;
+  padding: 0.7rem 1.1rem;
+  border-radius: 0.75rem;
+  background: rgba(28, 32, 40, 0.97);
+  color: #eef1fb;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  box-shadow: 0 10px 30px -8px rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  opacity: 0;
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease;
+  pointer-events: none;
+}
+.app-toast.show {
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+}
+@media (max-width: 767px) {
+  body.dashboard-active .app-toast {
+    bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
   }
 }

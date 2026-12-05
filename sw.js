@@ -3,7 +3,7 @@
  * Provides offline shell resilience, rapid cached asset loading, and network-first API fetching.
  */
 
-const CACHE_NAME = 'sathy-portal-v1';
+const CACHE_NAME = 'sathy-portal-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
