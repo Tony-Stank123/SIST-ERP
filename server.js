@@ -26,7 +26,7 @@ app.use((req, res, next) => {
     "frame-src 'self' https://challenges.cloudflare.com; " +
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
     "font-src 'self' https://fonts.gstatic.com data:; " +
-    "connect-src 'self' https://erp.sathyabama.ac.in https://erp2.sathyabama.ac.in https://*.vercel-insights.com https://challenges.cloudflare.com; " +
+    "connect-src 'self' https://erp.sathyabama.ac.in https://*.vercel-insights.com; " +
     "img-src 'self' data: https:; " +
     "frame-ancestors 'self'; " +
     "base-uri 'self'; " +
@@ -94,8 +94,8 @@ app.use((req, res, next) => {
     reqPath.endsWith('.json') ||
     reqPath.endsWith('.md')
   ) {
-    // Only API endpoints should proceed
-    if (req.path.startsWith('/api/') || req.path === '/login' || req.path === '/health') {
+    // Only API endpoints and the analytics stub route should proceed
+    if (req.path.startsWith('/api/') || req.path === '/login' || req.path === '/health' || req.path.startsWith('/_vercel/')) {
       return next();
     }
     return res.status(403).type('text/plain').send('Access Forbidden');
@@ -254,24 +254,13 @@ function sanitizeForLog(str) {
   return s.slice(0, 3) + '****' + s.slice(-2);
 }
 
-// ─── Cryptographic Key Generator (required by ERP logint) ───────────────────
-function generateAlphaNumericKey(len = 48) {
-  const chars = '0123456789abcdefghijklmnopqrstuvwxyz';
-  const limit = Math.floor(256 / chars.length) * chars.length;
-  let result = '';
-  while (result.length < len) {
-    const bytes = crypto.randomBytes(len - result.length);
-    for (let i = 0; i < bytes.length && result.length < len; i++) {
-      const val = bytes[i];
-      if (val < limit) result += chars[val % chars.length];
-    }
-  }
-  return result;
-}
-
-const ERP_ORIGIN = process.env.ERP_ORIGIN || 'https://erp2.sathyabama.ac.in';
-const ERP_FALLBACK_ORIGIN = 'https://erp.sathyabama.ac.in';
-const ERP_API_KEY = 'ggd252agagagag362';
+// ─── Canonical ERP origin & client key ──────────────────────────────────────
+// A single official origin. The portal is a plain authenticated client: it logs
+// in with the student's own credentials and reads that student's own records.
+// Both values are overridable via environment so deployments can be reconfigured
+// without code changes (e.g. if the institution publishes a new API base).
+const ERP_ORIGIN = process.env.ERP_ORIGIN || 'https://erp.sathyabama.ac.in';
+const ERP_API_KEY = process.env.ERP_API_KEY || 'ggd252agagagag362';
 
 // ─── In-Memory TTL Cache (reduces redundant ERP calls) ───────────────────────
 const dataCache = new Map();
@@ -304,99 +293,59 @@ setInterval(() => {
   }
 }, 5 * 60 * 1000).unref();
 
-// ─── Direct ERP API Caller (with Multi-Origin Support & Automatic Retry) ────
+// ─── ERP API Caller (single canonical origin, authenticated client) ─────────
+// Plain authenticated request: the student's own bearer token plus the client
+// key the API expects. No gateway probing, no User-Agent rotation, no spoofed
+// Origin/Referer headers. If the ERP declines or is unreachable, that result is
+// surfaced honestly rather than worked around.
 async function erpPostDirect(endpoint, token = null, body = {}, maxRetries = 2) {
-  const USER_AGENTS = [
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
-  ];
-
-  const originsToTry = [ERP_ORIGIN, ERP_FALLBACK_ORIGIN];
-
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    for (const origin of originsToTry) {
-      try {
-        const ua = USER_AGENTS[attempt % USER_AGENTS.length];
-        const headers = {
-          'Content-Type': 'application/json',
-          'User-Agent': ua,
-          'Accept': 'application/json, text/plain, */*',
-          'Origin': 'https://erp.sathyabama.ac.in',
-          'Referer': `${origin}/student/view`,
-          'ERP-API-KEY': ERP_API_KEY
-        };
+    try {
+      const headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json, text/plain, */*',
+        'ERP-API-KEY': ERP_API_KEY
+      };
 
-        // Set login referer header for student login endpoint
-        if (endpoint.startsWith('MasterStudent/login')) {
-          headers['Referer'] = `${origin}/login`;
-        }
-
-        if (token) {
-          if (!isValidToken(token)) {
-            console.warn('[ERP-API] Invalid token format rejected.');
-            return null;
-          }
-          headers['Authorization'] = `Bearer ${token}`;
-          headers['Access-Token'] = token;
-          headers['Token'] = token;
-        }
-
-        const res = await fetch(`${origin}/erp/api/v1.0/${endpoint}`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(15000)
-        });
-
-        // If this origin 404s or 403s, fail over to the next origin
-        if ((res.status === 404 || res.status === 403) && origin !== originsToTry[originsToTry.length - 1]) {
-          continue;
-        }
-
-        // Handle rate-limiting: wait and retry
-        if (res.status === 429 && attempt < maxRetries) {
-          const retryAfter = parseInt(res.headers.get('Retry-After') || '5', 10);
-          const jitter = Math.random() * 2000;
-          console.log(`[ERP-API] ${endpoint} rate-limited (429). Retrying in ${retryAfter}s (attempt ${attempt + 1}/${maxRetries})...`);
-          await new Promise(r => setTimeout(r, (retryAfter * 1000) + jitter));
-          break;
-        }
-
-        // Handle WAF/firewall block: backoff and retry with different UA
-        if (res.status === 403 && attempt < maxRetries) {
-          const delay = 2000 + Math.random() * 3000;
-          console.log(`[ERP-API] ${endpoint} blocked (403). Retrying in ${Math.round(delay)}ms (attempt ${attempt + 1}/${maxRetries})...`);
-          await new Promise(r => setTimeout(r, delay));
-          break;
-        }
-
-        // If ERP returns 401 with JSON error payload (e.g. {"status":false,"message":"Invalid Request"}), parse and return it
-        if (res.status === 401) {
-          try {
-            const data = await res.json();
-            return data;
-          } catch { /* fallback to error logging below */ }
-        }
-
-        if (!res.ok) {
-          const errorBody = await res.text().catch(() => '');
-          const headersSummary = {};
-          res.headers.forEach((v, k) => { headersSummary[k] = v; });
-          console.log(`[ERP-API] ${endpoint} HTTP ${res.status} on ${origin} | Headers: ${JSON.stringify(headersSummary)} | Body: ${errorBody.substring(0, 500)}`);
-          if (origin !== originsToTry[originsToTry.length - 1]) continue;
+      if (token) {
+        if (!isValidToken(token)) {
+          console.warn('[ERP-API] Invalid token format rejected.');
           return null;
         }
-        const data = await res.json();
-        return data;
-      } catch (e) {
-        console.log(`[ERP-API] ${endpoint} error on ${origin} (attempt ${attempt + 1}/${maxRetries + 1}): ${e.name} — ${e.message}`);
-        if (origin !== originsToTry[originsToTry.length - 1]) continue;
-        if (attempt < maxRetries) {
-          const delay = Math.pow(2, attempt) * 1000 + Math.random() * 1000;
-          console.log(`[ERP-API] Retrying ${endpoint} in ${Math.round(delay)}ms...`);
-          await new Promise(r => setTimeout(r, delay));
-        }
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const res = await fetch(`${ERP_ORIGIN}/erp/api/v1.0/${endpoint}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15000)
+      });
+
+      // Honour the server's own rate limiting with a plain backoff
+      if (res.status === 429 && attempt < maxRetries) {
+        const retryAfter = parseInt(res.headers.get('Retry-After') || '5', 10);
+        console.log(`[ERP-API] ${endpoint} rate-limited (429). Retrying in ${retryAfter}s...`);
+        await new Promise(r => setTimeout(r, retryAfter * 1000));
+        continue;
+      }
+
+      // ERP returns 401 with a JSON error payload for bad credentials — pass it through
+      if (res.status === 401) {
+        try { return await res.json(); } catch { return null; }
+      }
+
+      if (!res.ok) {
+        const errorBody = await res.text().catch(() => '');
+        console.log(`[ERP-API] ${endpoint} HTTP ${res.status} | ${errorBody.substring(0, 300)}`);
+        return null;
+      }
+
+      return await res.json();
+    } catch (e) {
+      console.log(`[ERP-API] ${endpoint} error (attempt ${attempt + 1}/${maxRetries + 1}): ${e.name} — ${e.message}`);
+      if (attempt < maxRetries) {
+        await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
       }
     }
   }
@@ -1804,32 +1753,11 @@ async function loginHandler(req, res) {
   console.log(`[REST-Auth] Authenticating student ${maskedReg}...`);
 
   try {
-    // 1. Authenticate with ERP API (MasterStudent/logint primary with captcha bypass, MasterStudent/login & login1 fallback)
-    const capchaKey = generateAlphaNumericKey();
-    const loginPayload = {
+    // 1. Authenticate with the ERP using the student's own credentials.
+    const loginData = await erpPostDirect('MasterStudent/login', null, {
       RegisterNumber: cleanReg,
-      Password: cleanPass,
-      CapchaKey: capchaKey,
-      TurnstileToken: 'bypass'
-    };
-
-    let loginData = await erpPostDirect('MasterStudent/logint', null, loginPayload);
-
-    if (!loginData || (loginData.status === false && (loginData?.message === 'Unauthorized domain' || loginData?.message === 'Invalid Request' || loginData?.code === 'CAPTCHA_INVALID'))) {
-      const fallbackData = await erpPostDirect('MasterStudent/login', null, {
-        RegisterNumber: cleanReg,
-        Password: cleanPass
-      });
-      if (fallbackData) {
-        loginData = fallbackData;
-      } else {
-        const fallback1 = await erpPostDirect('MasterStudent/login1', null, {
-          RegisterNumber: cleanReg,
-          Password: cleanPass
-        });
-        if (fallback1) loginData = fallback1;
-      }
-    }
+      Password: cleanPass
+    });
 
     if (!loginData) {
       console.log(`[REST-Auth] ERP server unreachable or timed out for ${maskedReg}`);
@@ -2075,24 +2003,14 @@ let erpHealthStatus = { reachable: true, lastChecked: 0, latencyMs: 0 };
 async function probeErpHealth() {
   const start = Date.now();
   try {
-    const res = await fetch(`${ERP_ORIGIN}/erp/api/v1.0/MasterStudent/logint`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
-        'Origin': 'https://erp.sathyabama.ac.in',
-        'Referer': `${ERP_ORIGIN}/login`
-      },
-      body: JSON.stringify({
-        RegisterNumber: 'healthcheck',
-        Password: 'probe',
-        CapchaKey: 'healthcheckprobe123456789012345678901234567890',
-        TurnstileToken: 'bypass'
-      }),
+    // Plain reachability check: can we open a connection to the ERP host at all?
+    // No credentials, no forged tokens — just "is the server responding".
+    const res = await fetch(`${ERP_ORIGIN}/erp/api/v1.0/MasterStudent/login`, {
+      method: 'HEAD',
       signal: AbortSignal.timeout(8000)
     });
-    // Status 200 (even with failed credentials) means ERP is fully up and servicing auth requests
-    erpHealthStatus = { reachable: res.status === 200, lastChecked: Date.now(), latencyMs: Date.now() - start, httpStatus: res.status };
+    // Any HTTP response (even 4xx/405) means the host is up and serving.
+    erpHealthStatus = { reachable: res.status > 0, lastChecked: Date.now(), latencyMs: Date.now() - start, httpStatus: res.status };
     console.log(`[ERP-Health] Probe: HTTP ${res.status}, latency ${erpHealthStatus.latencyMs}ms, reachable=${erpHealthStatus.reachable}`);
   } catch (e) {
     erpHealthStatus = { reachable: false, lastChecked: Date.now(), latencyMs: Date.now() - start, error: e.message };
